@@ -7,7 +7,7 @@ import { invalid } from "@earendil-works/pi-roam/v1";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { VieneuVoice } from "../contract.ts";
-import { VieneuRows } from "../settings.tsx";
+import { STILL_MS, VieneuRows } from "../settings.tsx";
 import { putHere } from "./stand-in.node.ts";
 
 const said = () => document.body.textContent ?? "";
@@ -58,4 +58,30 @@ it("chooses voice and speaker, says who speaks in Talk live, and makes a sample 
 		samples.map(({ args }) => args[0]),
 		[{ speaker: "ngoc_tran" }],
 	);
+});
+
+it("takes no press on any of its rows just after one that moves them", async () => {
+	const on = await componentPage({ as: "owner" });
+	await putHere();
+	// Also if the rows took it too early: it never reaches the network.
+	on.calls.refuse(VieneuVoice, "fetch", invalid("args", "voice: not in a test"));
+	const made = (method: string) => on.calls.log.filter((call) => call.method === method).length;
+	on.render(<VieneuRows />);
+	const remove = await on.screen.findByRole("button", { name: /^Remove VieNeu/ });
+	const sample = await on.screen.findByRole("button", { name: "Hear a sample" });
+	const voice = await on.screen.findByRole("button", { name: /^Vietnamese voice/ });
+	await on.loaded();
+	// In one go, so that no slow machine lets the time pass between them.
+	remove.click();
+	sample.click();
+	for (const type of ["pointerdown", "mousedown", "click"])
+		voice.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+	assert.equal(on.screen.queryByRole("menu"), null);
+	const get = await on.screen.findByRole("button", { name: /^Get VieNeu/ });
+	await on.loaded();
+	assert.deepEqual([made("remove"), made("sample"), made("fetch")], [1, 0, 0]);
+	await new Promise((done) => setTimeout(done, STILL_MS));
+	await on.user.click(get);
+	await waitFor(() => assert.match(said(), /not in a test/));
+	assert.equal(made("fetch"), 1);
 });
