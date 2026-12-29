@@ -151,10 +151,13 @@ it("keeps nothing of a file that is too long, too short or missing, and says whi
 it("stops what is being fetched, without an error, and leaves nothing", { ...HERE, timeout: 20_000 }, async () => {
 	hangs = true;
 	const one = vieneu();
+	await one.open(undefined);
 	const half = Promise.withResolvers<void>();
 	one.listen(() => one.files.progress?.part === "model" && half.resolve());
 	const over = one.fetch();
 	await half.promise;
+	await one.open(undefined);
+	assert.equal((await left()).length, 1, "the clean-up leaves it alone");
 	await one.remove();
 	await over;
 	assert.deepEqual(one.files, { state: "absent", failure: null, left: false, progress: null });
@@ -296,9 +299,12 @@ it("compares its files once after a start before it speaks, and doesn't use a da
 
 it("ends what is being spoken when it is removed, and waits for its end", { ...HERE, timeout: 20_000 }, async () => {
 	const one = await fetched();
+	await one.open(undefined);
 	await writeFile(join(home(), "mode"), "slow");
 	const waiting = one.say("", TEXT);
 	while ((await left()).length < 2) await new Promise((done) => setTimeout(done, 20));
+	await one.open(undefined);
+	assert.equal((await left()).length, 2, "the clean-up leaves it alone");
 	const from = performance.now();
 	const removed = one.remove();
 	assert.equal(await one.say("", TEXT), undefined);
