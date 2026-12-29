@@ -73,7 +73,7 @@ before(async () => {
 });
 after(() => t?.close(context));
 
-async function set(next: Partial<Settings["voice"]>) {
+async function set(next: Partial<Settings>) {
 	const [workspace, thing] = await t.host.root(async (ctx) => {
 		const one = await ctx.get(OneThing, { kind: SettingsKind.name });
 		return [
@@ -82,7 +82,7 @@ async function set(next: Partial<Settings["voice"]>) {
 		] as const;
 	}, context);
 	await asPerson(owner, async (ctx) =>
-		withTicks(await ctx.get(SettingsKind.contract, { workspace, thing }), "edit")!.set({ voice: next }, ctx),
+		withTicks(await ctx.get(SettingsKind.contract, { workspace, thing }), "edit")!.set(next, ctx),
 	);
 }
 
@@ -91,7 +91,7 @@ const answer = (text: string): Promise<EpochMs> =>
 	t.host.root(async (ctx) => {
 		const control = await ctx.get(SessionControl, { session });
 		const had = (await control.answer({}, ctx)).answers.at(-1)?.at ?? 0;
-		const author = { kind: "plugin", plugin: "beowulf.bots", name: "Bots" } as never;
+		const author = { kind: "plugin", plugin: "beowulf.voice", name: "Voice" } as never;
 		await control.send({ text, author, requestId: text }, ctx);
 		for (;;) {
 			const at = (await control.answer({}, ctx)).answers.at(-1)?.at ?? 0;
@@ -102,8 +102,8 @@ const answer = (text: string): Promise<EpochMs> =>
 
 async function leftBehind(): Promise<string[]> {
 	const all = await readdir(t.dataDir, { recursive: true });
-	assert.ok(all.some((path) => /beowulf\.bots-voice/.test(path)) || process.platform !== "darwin", "its folder");
-	return all.filter((path) => /beowulf\.bots-voice\/tmp-/.test(path));
+	assert.ok(all.some((path) => /beowulf\.voice-files/.test(path)) || process.platform !== "darwin", "its folder");
+	return all.filter((path) => /beowulf\.voice-files\/tmp-/.test(path));
 }
 
 it("does nothing until a person turns it on", async () => {
@@ -241,7 +241,7 @@ it("leaves no compiler running when its server closes", MAC, async (test) => {
 		const client = await other.client(by, context);
 		await client.root(async (ctx) => {
 			const settings = await ctx.get(SettingsKind.contract, { workspace, thing });
-			await withTicks(settings, "edit")!.set({ voice: { listen: true } }, ctx);
+			await withTicks(settings, "edit")!.set({ listen: true }, ctx);
 		}, context);
 		checked = client
 			.root(async (ctx) => (await ctx.get(Voice, {})).check({ session }, ctx), context)
@@ -265,7 +265,7 @@ it("ends the helper and removes the recording when its server is killed", MAC, a
 	const { listen } = await voice((one, ctx) => one.check({ session }, ctx));
 	if (listen !== "ready") return test.skip(`no English here: ${listen}`);
 	const helper = (await readdir(t.dataDir, { recursive: true })).find((path) =>
-		/beowulf\.bots-voice\/listen-\w+$/.test(path),
+		/beowulf\.voice-files\/listen-\w+$/.test(path),
 	);
 	const file = join(t.home, "left.wav");
 	const script = `const { pid } = require("node:child_process").spawn(process.argv[1], ["transcribe", "en-US", process.argv[2]], { stdio: "ignore" });

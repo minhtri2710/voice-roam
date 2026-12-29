@@ -24,7 +24,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { FIRST_SETTINGS, SettingsKind } from "../../contract.ts";
+import { SettingsKind } from "../../contract.ts";
 import { Voice } from "../contract.ts";
 import { LiveVoice } from "../live-contract.ts";
 import { RATE, wavOf } from "../wav.ts";
@@ -53,9 +53,9 @@ const standIn = (body: string) =>
 const given = async () => (await readFile(join(folder, "given"), "utf8").catch(() => "")).trim().split("\n");
 
 before(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "bots-hex-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "voice-hex-")));
 	hex = join(folder, "hex");
-	const plugin = join(folder, "bots-roam");
+	const plugin = join(folder, "voice-roam");
 	await cp(ROOT, plugin, {
 		recursive: true,
 		filter: (path) => !/^(node_modules|\.git|test)$/.test(basename(path)),
@@ -101,7 +101,7 @@ before(async () => {
 	});
 	await (await t.client(owner, context)).root(async (ctx) => {
 		const edit = withTicks(await ctx.get(SettingsKind.contract, { workspace, thing }), "edit")!;
-		await edit.set({ voice: { listen: true, language: "en" } }, ctx);
+		await edit.set({ listen: true, language: "en" }, ctx);
 	}, context);
 });
 after(async () => {
@@ -121,7 +121,7 @@ it("is off at first, and only an Admin of the whole Pi turns it on, for every pl
 	await asServer(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const by = { kind: "person", person: admin.person } as const;
-		const input = { settings: { ...FIRST_SETTINGS, voice: { listen: true, speak: false, language: "en" } } } as const;
+		const input = { listen: true, speak: false, language: "en" } as const;
 		await makeThing(things, SettingsKind, { workspace: session as never, name: "Mine", input, by }, ctx);
 	});
 	await voice(async (one, ctx) => {
@@ -147,7 +147,7 @@ it("writes down what Hex heard, and keeps neither the recording nor the words", 
 		assert.deepEqual(await one.transcribe({ session, audio: SILENCE }, ctx), { text: WORD, hexFailed: false });
 	});
 	const last = (await given()).at(-1)!;
-	assert.match(last, /^transcribe --json --language en .*beowulf\.bots-voice\/tmp-\w+\/recording\.wav$/);
+	assert.match(last, /^transcribe --json --language en .*beowulf\.voice-files\/tmp-\w+\/recording\.wav$/);
 	const files = (await readdir(t.dataDir, { recursive: true, withFileTypes: true })).filter((one) => one.isFile());
 	assert.ok(files.length > 3);
 	for (const { parentPath, name } of files) {

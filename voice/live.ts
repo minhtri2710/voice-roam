@@ -13,8 +13,7 @@ import {
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BotProjects, RailBots } from "../contract.ts";
-import { Talks } from "../door/contract.ts";
+import { VoiceProjects } from "../contract.ts";
 import { type LIVE_ENDS, LiveVoice } from "./live-contract.ts";
 import { type Answer, LiveMode, type LiveShown } from "./live-mode.ts";
 import { type LiveSound, liveSound } from "./live-sound.ts";
@@ -22,7 +21,6 @@ import { useSummary } from "./summary.ts";
 import type { Language } from "./text.ts";
 
 const LIVE = ["words", "ended", "talking"] as const;
-const TALKS = ["talks"] as const;
 const NOTHING = [] as const;
 /** Pieces of sound on their way; more than these, and the connection is too slow to talk over. */
 const UNDER_WAY = 50;
@@ -65,19 +63,13 @@ function answerIn(view: ConversationView | undefined): Answer {
 	};
 }
 
-/** What the reader's own projects, bots and coordinators are called, for macOS to expect. */
+/** What the reader's own projects are called, for macOS to expect. */
 export function useNames(): readonly string[] {
-	const projects = useSelection(BotProjects, { workspace: PI_WORKSPACE });
-	const bots = useSelection(RailBots, { workspace: PI_WORKSPACE });
-	const talks = useHeld(Talks, {}, TALKS);
+	const projects = useSelection(VoiceProjects, { workspace: PI_WORKSPACE });
 	return useMemo(() => {
-		const all = [
-			...(talks.kind === "ready" ? talks.held.data.talks.map(({ name }) => name) : []),
-			...(bots.kind === "ready" ? bots.rows.map(({ name }) => name) : []),
-			...(projects.kind === "ready" ? projects.rows.map(({ name }) => name) : []),
-		];
+		const all = projects.kind === "ready" ? projects.rows.map(({ name }) => name) : [];
 		return [...new Set(all.map((name) => name.trim().slice(0, 100)).filter(Boolean))].slice(0, NAMES);
-	}, [talks, bots, projects]);
+	}, [projects]);
 }
 
 const same = (a: LiveShown | undefined, b: LiveShown) =>

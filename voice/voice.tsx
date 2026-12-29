@@ -24,13 +24,13 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { messages as chatMessages } from "../chat/messages.ts";
-import { botsPlugin } from "../plugin.ts";
-import { useSettings } from "../view/data.ts";
+import { voicePlugin } from "../plugin.ts";
+import { useSettings } from "../src/use-settings.ts";
 import { useAnswers } from "./answers.ts";
 import type { VoiceState } from "./contract.ts";
 import { useVoice, type VoiceHeld } from "./held.ts";
 import { SpokenLanguage } from "./language.tsx";
+import { messages as chatMessages } from "./line-messages.ts";
 import { type Live, type LiveEnd, useLive, useNames } from "./live.ts";
 import { liveMessages } from "./live-messages.ts";
 import { LivePanel, stateOf, TOLD_MS } from "./live-panel.tsx";
@@ -45,13 +45,13 @@ export type VoiceProps = { readonly session: SessionId; readonly onText: (text: 
 
 const AGAIN_MS = 3_000;
 /** Who hears the reader, as they were last told on this device. */
-export const Told = plugin(botsPlugin.name).pageSlot<string>("voice-told", {
+export const Told = plugin(voicePlugin.name).pageSlot<string>("voice-told", {
 	initial: "",
 	stored: { version: 1, schema: str({ max: 20 }) },
 });
 
 /** Why talking live ended, by session: told also once voice is off altogether, or back on the page after it was gone. */
-const Ended = plugin(botsPlugin.name).pageSlot<LiveEnd | undefined>("voice-ended", { initial: undefined });
+const Ended = plugin(voicePlugin.name).pageSlot<LiveEnd | undefined>("voice-ended", { initial: undefined });
 
 /** Why it ended goes by itself, once the reader had it before him for a while. */
 function useGone(ended: LiveEnd | undefined, onEnded: (why: undefined) => void, isRead = false) {
@@ -89,7 +89,7 @@ function SessionVoice({ session, onText }: VoiceProps) {
 		// Only the last one asked counts: another may take longer and tell of settings that were changed since.
 		if (result.kind === "done" && looks.current === mine) setState(result.value);
 	}, [held, overlap, session]);
-	const set = useSettings(session as unknown as WorkspaceId)?.voice;
+	const set = useSettings(session as unknown as WorkspaceId);
 	// Read before the settings are there too: Pi warns of what a page holds and never reads.
 	const hex = held?.data.hex;
 	const chosen = set && `${set.listen} ${set.speak} ${set.language} ${hex}`;

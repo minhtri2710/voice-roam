@@ -14,7 +14,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { LANGUAGES } from "../contract.ts";
-import { botsPlugin } from "../plugin.ts";
+import { voicePlugin } from "../plugin.ts";
 import { RECORDING_BYTES } from "./wav.ts";
 
 /**
@@ -53,7 +53,7 @@ export type VoiceState = Static<typeof VoiceState>;
  * Hex, a program on the machine, which is chosen for the whole Pi. No method sends, approves or answers anything: a
  * transcript is an answer to its caller.
  */
-export const Voice = botsPlugin.remote("voice", {
+export const Voice = voicePlugin.remote("voice", {
 	version: 3,
 	params: {},
 	hostAddress: () => Server(),

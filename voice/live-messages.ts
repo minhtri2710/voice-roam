@@ -1,13 +1,13 @@
 // What the live mode says.
 import type { CatalogShape } from "@earendil-works/pi-roam/v1";
-import { botsPlugin } from "../plugin.ts";
+import { voicePlugin } from "../plugin.ts";
 
 const en = {
 	first: "The microphone stays on until you press the button again. When you pause, what you said is sent; before that you have a second to go on speaking. Pressing the button ends it at any time and drops what isn't sent.",
 	privacy:
-		"While it is on, the sound goes to the Mac Pi runs on and is turned into text there. It isn't kept. The text goes to the coordinator's model provider.",
+		"While it is on, the sound goes to the Mac Pi runs on and is turned into text there. It isn't kept. The text goes to the session's model provider.",
 	privacyHex:
-		"While it is on, the sound goes to the Mac Pi runs on. macOS turns it into text there, and so does Hex, from a file of each turn that is then deleted. The text goes to the coordinator's model provider.",
+		"While it is on, the sound goes to the Mac Pi runs on. macOS turns it into text there, and so does Hex, from a file of each turn that is then deleted. The text goes to the session's model provider.",
 	hint: "Press to talk freely, and press again to end: that also stops the reading and drops what isn't sent. A pause sends what you said. Requests are answered with their buttons only, never by voice.",
 	talk: "Talk live",
 	end: "End talking",
@@ -38,18 +38,18 @@ const en = {
 	more: "Right-click or press the up arrow for the spoken language and privacy.",
 	recordHint: "Hold to talk, or tap to start and tap again to stop.",
 	recordPrivacy:
-		"The recording goes to the Mac Pi runs on, is turned into text there and is then deleted. The text you send goes to the coordinator's model provider.",
+		"The recording goes to the Mac Pi runs on, is turned into text there and is then deleted. The text you send goes to the session's model provider.",
 	recordPrivacyHex:
-		"The recording goes to the Mac Pi runs on, is turned into text there by Hex, or by macOS if Hex can't, and is then deleted. The text you send goes to the coordinator's model provider.",
+		"The recording goes to the Mac Pi runs on, is turned into text there by Hex, or by macOS if Hex can't, and is then deleted. The text you send goes to the session's model provider.",
 	whenRecording: (line: string) => `Talk: ${line}`,
 	whenLive: (line: string) => `Talk live: ${line}`,
 };
 const vi: CatalogShape<typeof en> = {
 	first: "Micro bật cho đến khi bạn bấm nút lần nữa. Khi bạn ngừng nói, lời bạn vừa nói sẽ được gửi; trước đó bạn có một giây để nói tiếp. Bấm nút sẽ kết thúc bất cứ lúc nào và bỏ phần chưa gửi.",
 	privacy:
-		"Khi micro bật, âm thanh được gửi đến máy Mac chạy Pi và chuyển thành chữ ở đó, không được lưu lại. Phần chữ sẽ đến nhà cung cấp mô hình của điều phối viên.",
+		"Khi micro bật, âm thanh được gửi đến máy Mac chạy Pi và chuyển thành chữ ở đó, không được lưu lại. Phần chữ sẽ đến nhà cung cấp mô hình của phiên.",
 	privacyHex:
-		"Khi micro bật, âm thanh được gửi đến máy Mac chạy Pi. macOS chuyển nó thành chữ ở đó, và Hex cũng vậy, từ một tệp của mỗi lượt nói rồi tệp bị xoá. Phần chữ sẽ đến nhà cung cấp mô hình của điều phối viên.",
+		"Khi micro bật, âm thanh được gửi đến máy Mac chạy Pi. macOS chuyển nó thành chữ ở đó, và Hex cũng vậy, từ một tệp của mỗi lượt nói rồi tệp bị xoá. Phần chữ sẽ đến nhà cung cấp mô hình của phiên.",
 	hint: "Bấm để nói tự do, bấm lần nữa để kết thúc: việc đọc cũng dừng và phần chưa gửi bị bỏ. Khi bạn ngừng nói, lời bạn được gửi đi. Yêu cầu chỉ được trả lời bằng nút, không bao giờ bằng giọng nói.",
 	talk: "Nói chuyện trực tiếp",
 	end: "Kết thúc nói chuyện",
@@ -80,11 +80,11 @@ const vi: CatalogShape<typeof en> = {
 	more: "Bấm chuột phải hoặc phím mũi tên lên để xem ngôn ngữ nói và quyền riêng tư.",
 	recordHint: "Giữ để nói, hoặc chạm để bắt đầu rồi chạm lần nữa để dừng.",
 	recordPrivacy:
-		"Bản ghi âm được gửi đến máy Mac chạy Pi, chuyển thành chữ ở đó rồi bị xoá. Phần chữ bạn gửi sẽ đến nhà cung cấp mô hình của điều phối viên.",
+		"Bản ghi âm được gửi đến máy Mac chạy Pi, chuyển thành chữ ở đó rồi bị xoá. Phần chữ bạn gửi sẽ đến nhà cung cấp mô hình của phiên.",
 	recordPrivacyHex:
-		"Bản ghi âm được gửi đến máy Mac chạy Pi, được Hex chuyển thành chữ ở đó, hoặc macOS nếu Hex không làm được, rồi bị xoá. Phần chữ bạn gửi sẽ đến nhà cung cấp mô hình của điều phối viên.",
+		"Bản ghi âm được gửi đến máy Mac chạy Pi, được Hex chuyển thành chữ ở đó, hoặc macOS nếu Hex không làm được, rồi bị xoá. Phần chữ bạn gửi sẽ đến nhà cung cấp mô hình của phiên.",
 	whenRecording: (line) => `Nói: ${line}`,
 	whenLive: (line) => `Nói chuyện trực tiếp: ${line}`,
 };
 
-export const liveMessages = botsPlugin.messages<typeof en, "live">({ en, vi }, "live");
+export const liveMessages = voicePlugin.messages<typeof en, "live">({ en, vi }, "live");

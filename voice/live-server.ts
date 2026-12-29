@@ -11,8 +11,8 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { callerOfPrincipal, ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
-import { settingsAt } from "../dream/places.ts";
 import { peopleOnly } from "../src/people.ts";
+import { settingsAt } from "../src/places.ts";
 import { type LIVE_ENDS, LiveVoice, LOST_MS } from "./live-contract.ts";
 import { LiveHelper } from "./live-helper.ts";
 import { messages } from "./messages.ts";
@@ -31,7 +31,7 @@ function recordingOf(pieces: readonly Uint8Array[]): Uint8Array {
 	const sound = Buffer.concat(pieces).subarray(-RECORDING_SECONDS * RATE * 2);
 	return wavOf(Float32Array.from({ length: sound.length >> 1 }, (_, at) => sound.readInt16LE(at * 2) / 0x8000));
 }
-const isOver = () => invalid("args", "bots: the live mode is over", { message: messages.message("notWritten") });
+const isOver = () => invalid("args", "voice: the live mode is over", { message: messages.message("notWritten") });
 
 /** Answers whether a person, by their caller key, talks live now. */
 export function serveLiveVoice(
@@ -103,8 +103,8 @@ export function serveLiveVoice(
 			});
 			const voiceOf = async (root: Ctx<PiRoamPrincipal>) => {
 				const { answer } = await root.get(SessionAccess, { session, callerKey: key });
-				if (!answer.value?.ticks.includes("send")) throw invalid("args", "bots: there is no such session here");
-				return (await settingsAt(session as unknown as WorkspaceId, root)).voice;
+				if (!answer.value?.ticks.includes("send")) throw invalid("args", "voice: there is no such session here");
+				return await settingsAt(session as unknown as WorkspaceId, root);
 			};
 			/** Looks anew, in the order asked, before anything is heard or told: it ends once the person may not talk here. */
 			const allowed = () => {
@@ -138,7 +138,7 @@ export function serveLiveVoice(
 					asked = mine;
 					return runtime.value.host.root(async (root) => {
 						const { listen, language } = await voiceOf(root);
-						if (!listen) throw invalid("args", "bots: voice is off", { message: messages.message("voiceOff") });
+						if (!listen) throw invalid("args", "voice: voice is off", { message: messages.message("voiceOff") });
 						if (gone || asked !== mine) throw isOver();
 						end(null);
 						running.get(key)?.();
@@ -169,7 +169,7 @@ export function serveLiveVoice(
 						} catch (error) {
 							if (begun === mine) end("failed");
 							if (error instanceof VoiceError)
-								throw invalid("args", `bots: ${error.message}`, { message: error.words });
+								throw invalid("args", `voice: ${error.message}`, { message: error.words });
 							throw isOver();
 						}
 					}, ctx);

@@ -88,7 +88,7 @@ export function useTalking({ held, session, onText, onTalking }: TalkingOf) {
 			}
 		} catch (error) {
 			const { name, message } = error as Error;
-			console.error(`bots: reading the recording: ${name}: ${message}`);
+			console.error(`voice: reading the recording: ${name}: ${message}`);
 			setNote("notWritten");
 		}
 		go("idle");

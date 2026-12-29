@@ -22,9 +22,9 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { type Settings, SettingsKind } from "../contract.ts";
-import { settingsAt } from "../dream/places.ts";
-import { botsPlugin } from "../plugin.ts";
+import { voicePlugin } from "../plugin.ts";
 import { peopleOnly } from "../src/people.ts";
+import { settingsAt } from "../src/places.ts";
 import { Voice } from "./contract.ts";
 import { serveLiveVoice } from "./live-server.ts";
 import { messages } from "./messages.ts";
@@ -41,12 +41,12 @@ async function told<A>(act: Promise<A>): Promise<A> {
 	try {
 		return await act;
 	} catch (error) {
-		if (error instanceof VoiceError) throw invalid("args", `bots: ${error.message}`, { message: error.words });
+		if (error instanceof VoiceError) throw invalid("args", `voice: ${error.message}`, { message: error.words });
 		throw error;
 	}
 }
 const refused = (text: string, key: "voiceOff" | "askAdmin" | "adminOnly") =>
-	invalid("args", `bots: ${text}`, { message: messages.message(key) });
+	invalid("args", `voice: ${text}`, { message: messages.message(key) });
 
 export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 	serveHearingStore(host);
@@ -54,17 +54,17 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 	const speechIn = (cache: string) => {
 		made ??= new Speech(
 			{ platform: platform(), release: release(), run: runHere },
-			join(cache, `${botsPlugin.name}-voice`),
+			join(cache, `${voicePlugin.name}-files`),
 		);
 		return made;
 	};
 	const talksLive = serveLiveVoice(host, speechIn);
-	contribute(host, botsPlugin.id("voice-files"), (self) => {
+	contribute(host, voicePlugin.id("voice-files"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive((live) => speechIn(runtime.value.cacheDir).open(live.abortSignal));
 	});
 	// Answers are played from memory.
-	contribute(host, botsPlugin.id("voice-page"), (self) => self.contribute(Http, { csp: { "media-src": ["blob:"] } }));
+	contribute(host, voicePlugin.id("voice-page"), (self) => self.contribute(Http, { csp: { "media-src": ["blob:"] } }));
 	host.serve(
 		Voice,
 		(_params, principal, _admitted, self) => {
@@ -75,11 +75,11 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 			const chosen = self.liveQuery(hearing.chosen.now, {}, { first: 1 });
 			const asServer = <A>(ctx: Call, act: (root: Call) => Promise<A>) => runtime.value.host.root(act, ctx);
 			/** Runs as the server, once the caller may read the session's conversation. */
-			const at = <A>(session: SessionId, ctx: Call, act: (voice: Settings["voice"], root: Call) => Promise<A>) =>
+			const at = <A>(session: SessionId, ctx: Call, act: (voice: Settings, root: Call) => Promise<A>) =>
 				runtime.value.host.root(async (root) => {
 					const { answer } = await root.get(SessionAccess, { session, callerKey: callerKeyOf(caller) });
-					if (!answer.value?.ticks.includes("read")) throw invalid("args", "bots: there is no such session here");
-					return act((await settingsAt(session as unknown as WorkspaceId, root)).voice, root);
+					if (!answer.value?.ticks.includes("read")) throw invalid("args", "voice: there is no such session here");
+					return act(await settingsAt(session as unknown as WorkspaceId, root), root);
 				}, ctx);
 			return {
 				hex: self.derive([chosen], ([{ rows }]) => rows[0] ?? false),

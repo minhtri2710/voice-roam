@@ -58,7 +58,7 @@ const noneLeft = async () => {
 	assert.deepEqual(helpers(), []);
 };
 
-async function set(next: Partial<Settings["voice"]>) {
+async function set(next: Partial<Settings>) {
 	const [workspace, thing] = await t.host.root(async (ctx) => {
 		const one = await ctx.get(OneThing, { kind: SettingsKind.name });
 		return [
@@ -67,7 +67,7 @@ async function set(next: Partial<Settings["voice"]>) {
 		] as const;
 	}, context);
 	await asPerson(owner, async (ctx) =>
-		withTicks(await ctx.get(SettingsKind.contract, { workspace, thing }), "edit")!.set({ voice: next }, ctx),
+		withTicks(await ctx.get(SettingsKind.contract, { workspace, thing }), "edit")!.set(next, ctx),
 	);
 }
 async function speech(voice: string, text: string): Promise<Uint8Array[]> {
@@ -90,7 +90,7 @@ async function speech(voice: string, text: string): Promise<Uint8Array[]> {
 }
 
 before(async () => {
-	folder = await mkdtemp(join(tmpdir(), "bots-live-"));
+	folder = await mkdtemp(join(tmpdir(), "voice-live-"));
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);

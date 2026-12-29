@@ -9,17 +9,17 @@ import {
 	query,
 	str,
 } from "@earendil-works/pi-roam/v1";
-import { botsPlugin } from "../plugin.ts";
+import { voicePlugin } from "../plugin.ts";
 
 /** One row, none before the first choice. */
-const Hearing = botsPlugin.table("voice-hearing", {
+const Hearing = voicePlugin.table("voice-hearing", {
 	version: 1,
 	columns: { place: str(), hex: bool() },
 	key: ["place"],
 });
 const PI = { place: "pi" } as const;
 
-export const HearingStore = botsPlugin.local("voice-hearing-store", {
+export const HearingStore = voicePlugin.local("voice-hearing-store", {
 	version: 2,
 	params: {},
 	members: {

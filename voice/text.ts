@@ -1,7 +1,7 @@
 // What of an answer is spoken.
 import type { Settings } from "../contract.ts";
 
-export type Language = Settings["voice"]["language"];
+export type Language = Settings["language"];
 /** About half a minute of speech. */
 export const SPOKEN_MAX = 400;
 

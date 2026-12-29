@@ -1,5 +1,5 @@
 // What the voice part says on the page.
-import { botsPlugin } from "../plugin.ts";
+import { voicePlugin } from "../plugin.ts";
 
 /** Why macOS can't turn speech into text, also where Hex was to do it. */
 const macos = {
@@ -53,4 +53,4 @@ const en = {
 	notSpoken: "The answer couldn't be spoken.",
 };
 
-export const messages = botsPlugin.messages<typeof en, "voice">({ en }, "voice");
+export const messages = voicePlugin.messages<typeof en, "voice">({ en }, "voice");

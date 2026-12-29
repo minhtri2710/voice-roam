@@ -1,0 +1,46 @@
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.choices > legend {
+	margin-block-end: var(--semantic-dimension-space-gap-x-small);
+	padding: 0;
+}
+
+.choice {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: 2.5rem;
+	min-block-size: 2.5rem;
+	padding: 3px;
+	border: var(--semantic-dimension-border-width-medium) solid transparent;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.choice:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.choice[aria-pressed="true"] {
+	border-color: var(--semantic-color-border-information);
+}
+
+.choiceText {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}

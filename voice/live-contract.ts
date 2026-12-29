@@ -13,7 +13,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { botsPlugin } from "../plugin.ts";
+import { voicePlugin } from "../plugin.ts";
 import { SPOKEN_MAX } from "./text.ts";
 import { RATE } from "./wav.ts";
 
@@ -31,7 +31,7 @@ export const LIVE_ENDS = ["taken", "lost", "failed", "off"] as const;
  * For people only, one per page (`tab`) and session. A helper runs from `begin` until `end`, the page's last reference,
  * or an end of its own (`ended`). Nothing here sends, approves or answers anything, and no sound or word is stored.
  */
-export const LiveVoice = botsPlugin.remote("live-voice", {
+export const LiveVoice = voicePlugin.remote("live-voice", {
 	version: 1,
 	params: { session: SessionId, tab: str({ min: 1, max: 100 }) },
 	hostAddress: () => Server(),
