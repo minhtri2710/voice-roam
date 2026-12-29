@@ -41,8 +41,13 @@ const REPORTED_MS = 6_000;
 const slow = { ms: 0 };
 Object.assign(globalThis, { slowVoice: slow });
 
-/** Notes at each change of the page what is drawn: the message box, Bots' voice, Voice's. */
+/**
+ * Notes at each change of the page what is drawn: the message box, Bots' voice, Voice's. Chord's error about a table that is
+ * gone is logged as text, as the browser shortens what is inside an object.
+ */
 const NOTES = `globalThis.notes = [];
+const { error } = console;
+console.error = (...all) => error(...all.map((one) => (one?.error?.kind === "registry_undeclared" ? JSON.stringify(one) : one)));
 const look = () => {
 	const has = (what) => document.querySelector(what) !== null;
 	const now = [has("[data-composer-field]") && "box", has("[data-voice]:not([data-ours])") && "bots", has("[data-ours]") && "voice"].filter(Boolean).join(" ");
@@ -119,10 +124,13 @@ const copyOf = (from: string, to: string) =>
 	});
 const putBots = (kind: "old" | "new") =>
 	copyOf(kind === "old" ? BOTS_OLD! : BOTS_NEW!, join(p.server.userRoot, "bots"));
-/** Nothing reported, also not late. */
-async function quiet(): Promise<void> {
+/** Nothing reported, also not late, but for `undeclared` of Chord's errors that Bots' table is gone. */
+async function quiet(undeclared = 0): Promise<void> {
 	await sleep(REPORTED_MS);
-	assert.deepEqual([p.browser.errors, p.server.errors, p.server.pageErrors], [[], [], []]);
+	const isAbout = (error: string) => /registry_undeclared/.test(error) && /voice-elsewhere/.test(error);
+	const { errors } = p.browser;
+	assert.deepEqual([errors.filter((one) => !isAbout(one)), p.server.errors, p.server.pageErrors], [[], [], []]);
+	assert.equal(errors.filter(isAbout).length, undeclared, "errors that Bots' table is gone");
 }
 
 /** Voice as it is, but its parts on the page can be told from Bots', and its server answers a page as late as asked. */
@@ -265,10 +273,16 @@ it("does nothing beside a Bots set back, and has it again once that is updated",
 	await drawn("before", "box voice");
 	await update("old");
 	await drawn("Bots set back", "box bots");
+	// The table went away under the open page: one error, and the page goes on.
+	await quiet(1);
+	await go(sessions.plain);
+	assert.equal(came(await drawn("to an ordinary session beside an old Bots", "box"), "voice"), 0);
+	await go(sessions.goat);
+	await drawn("back beside an old Bots", "box bots");
 	await load(sessions.goat);
 	assert.equal(came(await drawn("load beside an old Bots", "box bots"), "voice"), 0);
-	await quiet();
+	await quiet(1);
 	await update("new");
 	await drawn("Bots updated", "box voice");
-	await quiet();
+	await quiet(1);
 });
