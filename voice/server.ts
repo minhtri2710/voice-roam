@@ -34,6 +34,7 @@ import { messages } from "./messages.ts";
 import { SaidWords } from "./said.ts";
 import { runHere, Speech, VoiceError } from "./speech.ts";
 import { HearingStore, serveHearingStore } from "./store.ts";
+import { Talks } from "./talks.ts";
 import { spoken } from "./text.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
@@ -63,8 +64,9 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 		return made;
 	};
 	const said = new SaidWords();
-	const vieneuIn = serveVieneu(host, isAdmin);
-	const talksLive = serveLiveVoice(host, speechIn, vieneuIn, said);
+	const talks = new Talks();
+	const vieneuIn = serveVieneu(host, isAdmin, talks);
+	serveLiveVoice(host, speechIn, vieneuIn, said, talks);
 	contribute(host, voicePlugin.id("voice-files"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive((live) => speechIn(runtime.value.cacheDir).open(live.abortSignal));
@@ -174,7 +176,7 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 						if (!speak) throw refused("voice is off", "voiceOff");
 						// Another page of theirs would hear it and take it for their words.
 						const key = callerKeyOf(caller);
-						if (talksLive(key)) return null;
+						if (talks.has(key)) return null;
 						const { answers } = await (await root.get(SessionControl, { session })).answer(
 							{ entries: ENTRIES },
 							root,
@@ -185,7 +187,7 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 							caller.kind === "person" && said.isAnswered(key, caller.person, session, last?.at, root);
 						if (text !== "" && which !== "every" && !(await isTheirs())) return null;
 						const made = text === "" ? null : await read(language, text, ctx, root);
-						return talksLive(key) ? null : made;
+						return talks.has(key) ? null : made;
 					}),
 				download: ({ language }, ctx) =>
 					asServer(ctx, async (root) => {

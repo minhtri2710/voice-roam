@@ -22,6 +22,7 @@ import { messages } from "./messages.ts";
 import type { Said, SaidWords } from "./said.ts";
 import { type Speech, VoiceError } from "./speech.ts";
 import { HearingStore } from "./store.ts";
+import type { Talks } from "./talks.ts";
 import { RATE, RECORDING_SECONDS, wavOf } from "./wav.ts";
 
 /** As many pieces as Hex gets at most. */
@@ -45,13 +46,8 @@ export function serveLiveVoice(
 	speechIn: (cache: string) => Speech,
 	vieneuIn: (cache: string) => Vieneu,
 	said: SaidWords,
-): (key: string) => boolean {
-	/** Ends the mode a person has on now, by who they are. */
-	const running = new Map<string, () => void>();
-	const pages = new Set<{ readonly key: string; readonly tell: (talking: boolean) => void }>();
-	const tell = (key: string) => {
-		for (const page of pages) if (page.key === key) page.tell(running.has(key));
-	};
+	talks: Talks,
+): void {
 	host.serve(
 		LiveVoice,
 		({ session }, principal, _admitted, self) => {
@@ -80,8 +76,7 @@ export function serveLiveVoice(
 			let begun: symbol | undefined;
 			/** The last `begin`, until an `end`: that one may come before it is let in. */
 			let asked: symbol | undefined;
-			const talking = self.writable(running.has(key));
-			const page = { key, tell: (on: boolean) => talking.set(on) };
+			const talking = self.writable(talks.has(key));
 			let spoken: string | undefined;
 			let looks: Promise<unknown> = Promise.resolve();
 			let gone = false;
@@ -94,10 +89,7 @@ export function serveLiveVoice(
 				clearTimeout(lost);
 				helper?.end();
 				helper = undefined;
-				if (running.get(key) === taken) {
-					running.delete(key);
-					tell(key);
-				}
+				talks.end(key, taken);
 				if (gone) return;
 				instead.set(null);
 				// Ended from here, the words stay as told: the page puts them into the message box when it hears of the end.
@@ -115,12 +107,11 @@ export function serveLiveVoice(
 				return helper;
 			};
 			self.onLive(async (ctx) => {
-				pages.add(page);
-				page.tell(running.has(key));
+				const stop = talks.follow(key, (on) => talking.set(on));
 				try {
 					await untilAborted(ctx);
 				} finally {
-					pages.delete(page);
+					stop();
 					gone = true;
 					end(null);
 				}
@@ -182,9 +173,7 @@ export function serveLiveVoice(
 						if (!listen) throw invalid("args", "voice: voice is off", { message: messages.message("voiceOff") });
 						if (gone || asked !== mine) throw isOver();
 						end(null);
-						running.get(key)?.();
-						running.set(key, taken);
-						tell(key);
+						talks.begin(key, taken);
 						ended.set(null);
 						sayings.clear();
 						begun = mine;
@@ -284,5 +273,4 @@ export function serveLiveVoice(
 		},
 		peopleOnly,
 	);
-	return (key) => running.has(key);
 }

@@ -28,7 +28,7 @@ Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It
   0.2.8, its q8 model and a word list fetched from GitHub and Hugging Face, about 265 MB, all under Apache-2.0, and remove them
   again. None of it is in this repository. Whether all the people whose voices it imitates agreed is disputed; the settings say so
   before anything is fetched. Each file has a fixed address, size and SHA-256, and anything else is refused. The Admin chooses
-  the voice and its speaker for the whole Pi, after a short sample. It reads Vietnamese answers on the machine Pi runs on. When
+  the voice and its speaker for the whole Pi, after a short sample, which is off while they talk live. It reads Vietnamese answers on the machine Pi runs on. When
   it is missing, busy, fails or takes over 15 s, macOS reads and the page says so. In Talk live it reads sentence by sentence
   and has 6 s for each; after a sentence it couldn't read, macOS reads until the reader's next spoken message, and where macOS's
   Vietnamese voice isn't installed nobody does. The page says either once in a talk.

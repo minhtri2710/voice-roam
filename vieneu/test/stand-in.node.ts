@@ -2,9 +2,12 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { caseServer } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, sessionOf, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { caseServer, owner, within } from "@earendil-works/pi-roam/v1/testing";
+import { SettingsKind } from "../../contract.ts";
+import { LiveVoice } from "../../voice/live-contract.ts";
 import { type Content, type Parts, STAND_IN, VERSION } from "../files.ts";
 
 /** `mode` beside it, if there: `fail` or `slow`. */
@@ -86,4 +89,38 @@ export async function putVieneu(cache: string): Promise<string> {
 /** The same on a page test's server. */
 export async function putHere(): Promise<void> {
 	await putVieneu((await caseServer().host.registry(ServerRuntime, context)).value.cacheDir);
+}
+
+let hangUp: (() => void) | undefined;
+/** The page's owner talks live on another page, until `hangUpHere`. Needs macOS with its model for English speech. */
+export async function talkHere(): Promise<void> {
+	const { host, client } = caseServer();
+	const who = await owner(caseServer(), context);
+	const [workspace, thing, session] = await host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		const one = await ctx.get(OneThing, { kind: SettingsKind.name });
+		const args = { workspace: pi, name: "Goat", input: {}, by: { kind: "person", person: who.person } };
+		const made = await makeWorkspace(things, SessionWorkspace, args as never, ctx);
+		const settings = await until(one.thing, (id) => id !== "", within("the settings", ctx));
+		return [pi, settings as never, sessionOf(made.workspace)] as const;
+	}, context);
+	const begun = Promise.withResolvers<void>();
+	const over = Promise.withResolvers<void>();
+	hangUp = over.resolve;
+	(await client(who, context))
+		.root(async (ctx) => {
+			await withTicks(await ctx.get(SettingsKind.contract, { workspace, thing }), "edit")!.set(
+				{ listen: true },
+				ctx,
+			);
+			await (await ctx.get(LiveVoice, { session, tab: "other" })).begin({ names: [] }, ctx);
+			begun.resolve();
+			await over.promise;
+		}, context)
+		.catch(begun.reject);
+	await begun.promise;
+}
+export async function hangUpHere(): Promise<void> {
+	hangUp?.();
 }

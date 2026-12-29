@@ -2,19 +2,21 @@
 import {
 	ActionRow,
 	ErrorLine,
+	PageConnection,
 	PickRow,
 	RowList,
 	RowNote,
 	useAction,
 	useHeld,
 	useMessages,
+	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { type SyntheticEvent, useEffect, useRef, useState } from "react";
 import { type Speaker, VieneuVoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { audioOf } from "./sound.ts";
 
-const READ = ["files", "on", "speaker"] as const;
+const READ = ["files", "on", "speaker", "talking"] as const;
 function useVieneu() {
 	const hold = useHeld(VieneuVoice, {}, READ);
 	return hold.kind === "ready" ? hold.held : undefined;
@@ -53,6 +55,7 @@ function Rows({ onMoves }: { readonly onMoves: () => void }) {
 	const held = useVieneu();
 	const action = useAction(held);
 	const { overlap } = action;
+	const isCut = useRegistry(PageConnection) !== "connected";
 	const [mine, setMine] = useState<{ readonly mayChange: boolean; readonly mb: number }>();
 	const [speakers, setSpeakers] = useState<readonly Speaker[]>([]);
 	const state = held?.data.files?.state;
@@ -71,7 +74,9 @@ function Rows({ onMoves }: { readonly onMoves: () => void }) {
 	const files = held?.data.files;
 	if (held === undefined || mine === undefined || files === undefined || files === null) return null;
 	const { mayChange, mb } = mine;
-	const { on } = held.data;
+	const { on, talking } = held.data;
+	// Without a connection the page wouldn't hear of a talk.
+	const isOff = talking || isCut;
 	const isReady = state === "ready";
 	const speaker = held.data.speaker || speakers.find(({ first }) => first)?.id;
 	const pick = (value: string) => void action.run((ctx) => held.plain.choose({ on: value === "vieneu" }, ctx));
@@ -102,7 +107,10 @@ function Rows({ onMoves }: { readonly onMoves: () => void }) {
 					) : null}
 				</RowList>
 			) : null}
-			{isReady && mayChange && speaker !== undefined ? <Sample held={held} key={speaker} speaker={speaker} /> : null}
+			{isReady && mayChange && speaker !== undefined ? (
+				// Drawn anew when a talk begins: what plays ends, and what is still being made is dropped.
+				<Sample held={held} isOff={isOff} key={`${speaker} ${isOff}`} speaker={speaker} talking={talking} />
+			) : null}
 			{on && !isReady && files.failure !== "changed" ? <RowNote>{t("gone")}</RowNote> : null}
 			{state === "unavailable" ? <RowNote>{t("unavailable")}</RowNote> : null}
 			{state === "absent" && !mayChange ? <RowNote>{t("askAdmin")}</RowNote> : null}
@@ -146,8 +154,15 @@ function Rows({ onMoves }: { readonly onMoves: () => void }) {
 	);
 }
 
+type SampleProps = {
+	readonly held: Held;
+	readonly speaker: string;
+	readonly isOff: boolean;
+	readonly talking: boolean;
+};
+
 /** One sentence by a speaker, made once and then kept for the next press. */
-function Sample({ held, speaker }: { readonly held: Held; readonly speaker: string }) {
+function Sample({ held, speaker, isOff, talking }: SampleProps) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const audio = useRef<HTMLAudioElement>(undefined);
@@ -180,7 +195,11 @@ function Sample({ held, speaker }: { readonly held: Held; readonly speaker: stri
 	return (
 		<>
 			<RowList>
-				<ActionRow disabled={action.pending} label={t("sample")} onChoose={() => void hear()} />
+				<ActionRow
+					disabled={action.pending || isOff}
+					label={t(talking ? "sampleTalking" : "sample")}
+					onChoose={() => void hear()}
+				/>
 			</RowList>
 			{isBlocked ? <RowNote>{t("sampleAgain")}</RowNote> : null}
 			{action.error === undefined ? null : <ErrorLine text={action.error} />}

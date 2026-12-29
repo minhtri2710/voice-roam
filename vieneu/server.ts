@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
 	type Caller,
 	type Ctx,
+	callerKeyOf,
 	contribute,
 	type FacetHost,
 	invalid,
@@ -13,6 +14,7 @@ import {
 import { callerOfPrincipal, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { voicePlugin } from "../plugin.ts";
 import { peopleOnly } from "../src/people.ts";
+import type { Talks } from "../voice/talks.ts";
 import { type Files, VieneuVoice } from "./contract.ts";
 import { Vieneu } from "./engine.ts";
 import { type Parts, partsFor, STAND_IN } from "./files.ts";
@@ -21,13 +23,14 @@ import { FIRST, serveVieneuStore, VieneuStore } from "./store.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
 const SAMPLE = "Xin chào, đây là giọng đọc của tôi. Em vừa merge pull request, server chạy ổn rồi.";
-const refused = (text: string, key: "adminOnly" | "missing" | "noSpeaker" | "sampleFailed" | "speakersFailed") =>
-	invalid("args", `voice: ${text}`, { message: messages.message(key) });
+type Refusal = "adminOnly" | "missing" | "noSpeaker" | "sampleFailed" | "sampleTalking" | "speakersFailed";
+const refused = (text: string, key: Refusal) => invalid("args", `voice: ${text}`, { message: messages.message(key) });
 
 /** Answers the one VieNeu of this server. */
 export function serveVieneu(
 	host: FacetHost<PiRoamPrincipal>,
 	isAdmin: (caller: Caller, root: Call) => Promise<boolean>,
+	talks: Talks,
 ): (cache: string) => Vieneu {
 	serveVieneuStore(host);
 	let made: Vieneu | undefined;
@@ -52,6 +55,8 @@ export function serveVieneu(
 		VieneuVoice,
 		(_params, principal, _admitted, self) => {
 			const caller = callerOfPrincipal(principal);
+			const key = callerKeyOf(caller);
+			const talking = self.writable(talks.has(key));
 			const runtime = self.registry(ServerRuntime);
 			const vieneu = () => vieneuIn(runtime.value.cacheDir);
 			const store = self.get(VieneuStore, {});
@@ -60,11 +65,13 @@ export function serveVieneu(
 			self.onLive(async (ctx) => {
 				const tell = () => files.set(vieneu().files);
 				const stop = vieneu().listen(tell);
+				const unfollow = talks.follow(key, (on) => talking.set(on));
 				tell();
 				try {
 					await untilAborted(ctx);
 				} finally {
 					stop();
+					unfollow();
 				}
 			});
 			const asAdmin = <A>(ctx: Call, act: (root: Call) => Promise<A>) =>
@@ -87,6 +94,7 @@ export function serveVieneu(
 				files: self.derive([files], ([now]) => now),
 				on: self.derive([rows], ([{ rows }]) => (rows[0] ?? FIRST).on),
 				speaker: self.derive([rows], ([{ rows }]) => (rows[0] ?? FIRST).speaker),
+				talking: self.derive([talking], ([now]) => now),
 				mine: (_args, ctx) =>
 					runtime.value.host.root(
 						async (root) => ({ mayChange: await isAdmin(caller, root), mb: vieneu().mb }),
@@ -121,10 +129,22 @@ export function serveVieneu(
 					}),
 				sample: ({ speaker }, ctx) =>
 					asAdmin(ctx, async () => {
-						await known(speaker);
-						const sound = await vieneu().say(speaker, SAMPLE, ctx.abortSignal);
-						if (sound === undefined) throw refused("no sample", "sampleFailed");
-						return sound;
+						const talk = new AbortController();
+						const unfollow = talks.follow(key, (on) => on && talk.abort());
+						const orTalk = () => {
+							if (talk.signal.aborted) throw refused("no sample during a talk", "sampleTalking");
+						};
+						try {
+							orTalk();
+							await known(speaker);
+							orTalk();
+							const signal = ctx.abortSignal ? AbortSignal.any([ctx.abortSignal, talk.signal]) : talk.signal;
+							const sound = await vieneu().say(speaker, SAMPLE, signal).finally(orTalk);
+							if (sound === undefined) throw refused("no sample", "sampleFailed");
+							return sound;
+						} finally {
+							unfollow();
+						}
 					}),
 			};
 		},

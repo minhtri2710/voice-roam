@@ -163,6 +163,34 @@ it("frees the place of a sentence that was stopped", MAC, async () => {
 	});
 });
 
+it(
+	"refuses the settings' sample while he talks on another page, and ends one that is made when a talk begins",
+	MAC,
+	async () => {
+		const speaker = "mai_anh";
+		await asOwner(async (ctx) => {
+			const live = await tab(ctx, "one");
+			const other = (
+				act: (one: Awaited<ReturnType<typeof ctx.get<typeof VieneuVoice>>>, ctx: Call) => Promise<unknown>,
+			) => asOwner(async (theirs) => act(await theirs.get(VieneuVoice, {}), theirs));
+			await live.begin({ names: [] }, ctx);
+			await other(async (one, theirs) => {
+				await until(one.talking, (now) => now, within("the talk", theirs));
+				await assert.rejects(one.sample({ speaker }, theirs), /during a talk/);
+				await live.end(ctx);
+				await until(one.talking, (now) => !now, within("its end", theirs));
+				assert.ok(isVieneu(await one.sample({ speaker }, theirs)));
+				await mode("slow");
+				const made = assert.rejects(one.sample({ speaker }, theirs), /during a talk/);
+				await runs(1, "it is made");
+				await live.begin({ names: [] }, ctx);
+				assert.equal(running(), 0, "before the microphone may open");
+				await made;
+			});
+		});
+	},
+);
+
 it("lets Linh read when it fails or is slow, says so, and tries VieNeu again at his next message", MAC, async () => {
 	for (const why of ["fail", "slow"] as const)
 		await asOwner(async (ctx) => {

@@ -12,7 +12,7 @@
   for short spoken answers to what it sent.
 - Added: Talk live warns once in each session that it sends by itself.
 - Added: an Admin of this Pi can fetch VieNeu, a Vietnamese voice, choose its speaker after a sample, and remove it. It reads
-  answers, in Talk live too; when it can't, macOS reads and the page says so.
+  answers, in Talk live too; when it can't, macOS reads and the page says so. While the Admin talks live, the sample is off.
 - Added: what the reader says while the first sentence of an answer is still being made is heard, and a message typed during a
   talk ends the reading.
 - Added: Voice does no speech beside Bots before it has taken over, and none beside a Bots that can't step aside.

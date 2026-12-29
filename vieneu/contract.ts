@@ -49,8 +49,11 @@ export const VieneuVoice = voicePlugin.remote("vieneu", {
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	/** `on`: it reads Vietnamese answers. `speaker`: "" for the program's own first choice. */
-	state: { files: union([Files, nul()]), on: bool(), speaker: str() },
+	/**
+	 * `on`: it reads Vietnamese answers. `speaker`: "" for the program's own first choice. `talking`: the person talks live
+	 * on a page of theirs.
+	 */
+	state: { files: union([Files, nul()]), on: bool(), speaker: str(), talking: bool() },
 	methods: {
 		/** `mb`: how much is fetched. */
 		mine: method(obj({}), obj({ mayChange: bool(), mb: int() })),
@@ -61,7 +64,7 @@ export const VieneuVoice = voicePlugin.remote("vieneu", {
 		choose: method(obj({ on: bool() })),
 		speakers: method(obj({}), arr(Speaker)),
 		setSpeaker: method(obj({ speaker: str({ max: 100 }) })),
-		/** One fixed sentence. */
+		/** One fixed sentence. Refused, also while it is made, once the person talks live: their microphone would hear it. */
 		sample: method(obj({ speaker: str({ max: 100 }) }), bytes()),
 	},
 });

@@ -8,7 +8,7 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { VieneuVoice } from "../contract.ts";
 import { STILL_MS, VieneuRows } from "../settings.tsx";
-import { putHere } from "./stand-in.node.ts";
+import { hangUpHere, putHere, talkHere } from "./stand-in.node.ts";
 
 const said = () => document.body.textContent ?? "";
 
@@ -86,3 +86,24 @@ it("takes no press on any of its rows just after one that moves them", async () 
 	await waitFor(() => assert.match(said(), /not in a test/));
 	assert.equal(made("fetch"), 1);
 });
+
+it(
+	"ends a sample that plays when a talk begins elsewhere, and has none until its end",
+	{ timeout: 90_000 },
+	async () => {
+		const on = await componentPage({ as: "owner" });
+		await putHere();
+		let playing = 0;
+		HTMLMediaElement.prototype.play = async () => void playing++;
+		HTMLMediaElement.prototype.pause = () => void playing--;
+		on.render(<VieneuRows />);
+		await on.user.click(await on.screen.findByRole("button", { name: "Hear a sample" }));
+		await waitFor(() => assert.equal(playing, 1));
+		await talkHere();
+		const off = await on.screen.findByRole<HTMLButtonElement>("button", { name: "No sample while you talk live" });
+		assert.deepEqual([playing, off.disabled], [0, true]);
+		await hangUpHere();
+		await on.screen.findByRole("button", { name: "Hear a sample" });
+		assert.equal(playing, 0, "it doesn't go on by itself");
+	},
+);

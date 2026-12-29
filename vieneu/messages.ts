@@ -14,6 +14,7 @@ const en = {
 	sample: "Hear a sample",
 	sampleAgain: "The browser didn't play it. Press once more.",
 	sampleFailed: "The sample couldn't be spoken. Try again in a moment.",
+	sampleTalking: "No sample while you talk live",
 	fetch: "Get VieNeu, a more natural Vietnamese voice",
 	fetchLine: (mb: number) =>
 		`Fetches ${mb} MB: the program VieNeu-TTS-Rust 0.2.8 and a word list from GitHub (vuisme, pnnbao97), and the model VieNeu-TTS-v3-Turbo from Hugging Face (pnnbao-ump). All three are under the licence Apache-2.0. Whether all the people whose voices it imitates agreed is disputed. It runs on this machine only and needs about 0.75 GB of memory while it speaks.`,
@@ -49,6 +50,7 @@ const vi: CatalogShape<typeof en> = {
 	sample: "Nghe thử",
 	sampleAgain: "Trình duyệt chưa phát được. Hãy bấm lần nữa.",
 	sampleFailed: "Không đọc được câu mẫu. Hãy thử lại sau giây lát.",
+	sampleTalking: "Không nghe thử khi đang nói chuyện",
 	fetch: "Tải VieNeu, giọng tiếng Việt tự nhiên hơn",
 	fetchLine: (mb) =>
 		`Tải ${mb} MB: chương trình VieNeu-TTS-Rust 0.2.8 và một danh sách từ trên GitHub (vuisme, pnnbao97), cùng mô hình VieNeu-TTS-v3-Turbo trên Hugging Face (pnnbao-ump). Cả ba đều theo giấy phép Apache-2.0. Còn tranh cãi về việc mọi người có giọng được mô phỏng đã đồng ý hay chưa. VieNeu chỉ chạy trên máy này và cần khoảng 0,75 GB bộ nhớ khi đọc.`,
