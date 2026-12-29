@@ -26,6 +26,7 @@ import {
 } from "react";
 import { voicePlugin } from "../plugin.ts";
 import { useSettings } from "../src/use-settings.ts";
+import { messages as vieneuMessages } from "../vieneu/messages.ts";
 import { useAnswers } from "./answers.ts";
 import type { VoiceState } from "./contract.ts";
 import { useVoice, type VoiceHeld } from "./held.ts";
@@ -100,7 +101,8 @@ function SessionVoice({ session, onText }: VoiceProps) {
 	const set = useSettings(session as unknown as WorkspaceId);
 	// Read before the settings are there too: Pi warns of what a page holds and never reads.
 	const hex = held?.data.hex;
-	const chosen = set && `${set.listen} ${set.speak} ${set.language} ${hex}`;
+	const vieneu = held?.data.vieneu;
+	const chosen = set && `${set.listen} ${set.speak} ${set.language} ${hex} ${vieneu}`;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: other settings ask for another look
 	useEffect(() => {
 		if (held !== undefined) void look();
@@ -451,12 +453,13 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 function Answers({ held, session, quiet, line }: Part & Drawn & { readonly quiet: boolean }) {
 	const { t } = useMessages(messages);
 	const { t: c } = useMessages(chatMessages);
-	const { playing, error, play, stop } = useAnswers({ held, session, quiet });
+	const { t: v } = useMessages(vieneuMessages);
+	const { playing, instead, error, play, stop } = useAnswers({ held, session, quiet });
 	if (playing === undefined) return error === undefined ? null : line(c("notSpoken"));
 	return (
 		<span className={styles.speaking} data-speaking={playing}>
 			{playing === "playing" ? (
-				<output className={styles.time}>{t("speaking")}</output>
+				<output className={styles.time}>{instead ? v("instead") : t("speaking")}</output>
 			) : (
 				<Button density="compact" hierarchy="secondary" onClick={play}>
 					{t("play")}

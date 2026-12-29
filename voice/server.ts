@@ -26,6 +26,8 @@ import { voicePlugin } from "../plugin.ts";
 import { peopleOnly } from "../src/people.ts";
 import { settingsAt, silent } from "../src/places.ts";
 import { isOurs } from "../takeover/here.ts";
+import { serveVieneu } from "../vieneu/server.ts";
+import { FIRST, VieneuStore } from "../vieneu/store.ts";
 import { type Engine, Voice } from "./contract.ts";
 import { serveLiveVoice } from "./live-server.ts";
 import { messages } from "./messages.ts";
@@ -62,6 +64,7 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 	};
 	const said = new SaidWords();
 	const talksLive = serveLiveVoice(host, speechIn, said);
+	const vieneuIn = serveVieneu(host, isAdmin);
 	contribute(host, voicePlugin.id("voice-files"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive((live) => speechIn(runtime.value.cacheDir).open(live.abortSignal));
@@ -76,6 +79,21 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 			const speech = () => speechIn(runtime.value.cacheDir);
 			const hearing = self.get(HearingStore, {});
 			const chosen = self.liveQuery(hearing.chosen.now, {}, { first: 1 });
+			const vieneu = self.get(VieneuStore, {});
+			const reader = self.liveQuery(vieneu.chosen.now, {}, { first: 1 });
+			/** By VieNeu where it is chosen, else or when it can't by macOS. */
+			const read = async (language: Settings["language"], text: string, ctx: Call, root: Call) => {
+				const { on, speaker } = language === "vi" ? await vieneu.read({}, root) : FIRST;
+				const own = on ? await vieneuIn(runtime.value.cacheDir).say(speaker, text, ctx.abortSignal) : undefined;
+				if (own !== undefined) return { sound: own, instead: false };
+				const byMacos = speech()
+					.say(language, text, ctx.abortSignal)
+					.catch((error) => {
+						if (!on || !(error instanceof VoiceError)) throw error;
+						throw new VoiceError(`neither VieNeu nor macOS: ${error.message}`, messages.message("notSpoken"));
+					});
+				return { sound: await told(byMacos), instead: on };
+			};
 			const asServer = <A>(ctx: Call, act: (root: Call) => Promise<A>) => runtime.value.host.root(act, ctx);
 			/** Runs as the server, once the caller may read the session's conversation. */
 			const at = <A>(
@@ -98,9 +116,17 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 				root: Call,
 			): Promise<Engine> => {
 				const off = { state: "off", detail: "" } as const;
+				const byVieneu = async () =>
+					language === "vi" &&
+					(await vieneu.read({}, root)).on &&
+					vieneuIn(runtime.value.cacheDir).files.state === "ready";
 				const [macos, voice, hex] = await Promise.all([
 					listen ? speech().found("canListen", language) : off,
-					speak ? speech().found("canSpeak", language) : off,
+					!speak
+						? off
+						: (await byVieneu())
+							? ({ state: "ready", detail: "" } as const)
+							: speech().found("canSpeak", language),
 					listen && hearing.hex({}, root),
 				]);
 				const byHex = hex && macos.state !== "ready" && (await speech().hexHere()) === "ready";
@@ -116,6 +142,7 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			return {
 				hex: self.derive([chosen], ([{ rows }]) => rows[0] ?? false),
+				vieneu: self.derive([reader], ([{ rows }]) => (rows[0] ?? FIRST).on),
 				check: ({ session }, ctx) =>
 					at(session, ctx, async (voice, root, maySend) => ({ ...(await engine(voice, root)), maySend })),
 				engine: (voice, ctx) => asServer(ctx, (root) => engine(voice, root)),
@@ -157,8 +184,8 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 						const isTheirs = () =>
 							caller.kind === "person" && said.isAnswered(key, caller.person, session, last?.at, root);
 						if (text !== "" && which !== "every" && !(await isTheirs())) return null;
-						const sound = text === "" ? null : await told(speech().say(language, text, ctx.abortSignal));
-						return talksLive(key) ? null : sound;
+						const made = text === "" ? null : await read(language, text, ctx, root);
+						return talksLive(key) ? null : made;
 					}),
 				download: ({ language }, ctx) =>
 					asServer(ctx, async (root) => {

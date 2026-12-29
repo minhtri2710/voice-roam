@@ -2,6 +2,7 @@
 import type { EpochMs, SessionId } from "@earendil-works/pi-roam/v1";
 import { useAction } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { audioOf } from "../vieneu/sound.ts";
 import type { VoiceHeld } from "./held.ts";
 import { useSummary } from "./summary.ts";
 
@@ -21,6 +22,8 @@ export function useAnswers({
 	const told = useRef<number>(undefined);
 	const audio = useRef<HTMLAudioElement>(undefined);
 	const [playing, setPlaying] = useState<"playing" | "waiting">();
+	/** macOS reads what VieNeu couldn't. */
+	const [instead, setInstead] = useState(false);
 	const silent = useRef(quiet);
 	silent.current = quiet;
 
@@ -60,13 +63,12 @@ export function useAnswers({
 		void overlap((ctx) => held.plain.speak({ session, after: after as EpochMs }, ctx)).then((result) => {
 			if (result.kind !== "done" || result.value === null || silent.current || told.current !== answeredAt) return;
 			stop();
-			const made = new Audio(
-				URL.createObjectURL(new Blob([result.value as Uint8Array<ArrayBuffer>], { type: "audio/mp4" })),
-			);
+			const made = audioOf(result.value.sound);
+			setInstead(result.value.instead);
 			made.addEventListener("ended", () => audio.current === made && stop());
 			audio.current = made;
 			play();
 		});
 	}, [answeredAt, held, overlap, play, session, stop]);
-	return { playing, error, play, stop };
+	return { playing, instead, error, play, stop };
 }

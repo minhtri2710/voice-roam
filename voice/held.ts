@@ -2,10 +2,10 @@
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { Voice } from "./contract.ts";
 
-const HEX = ["hex"] as const;
+const READ = ["hex", "vieneu"] as const;
 
 export function useVoice() {
-	const hold = useHeld(Voice, {}, HEX);
+	const hold = useHeld(Voice, {}, READ);
 	return hold.kind === "ready" ? hold.held : undefined;
 }
 export type VoiceHeld = NonNullable<ReturnType<typeof useVoice>>;

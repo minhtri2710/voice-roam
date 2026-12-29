@@ -59,12 +59,12 @@ export type VoiceState = Static<typeof VoiceState>;
  * transcript is an answer to its caller.
  */
 export const Voice = voicePlugin.remote("voice", {
-	version: 3,
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	/** Hex is chosen: a change asks an open page for another `check`. */
-	state: { hex: bool() },
+	/** Hex, or VieNeu, is chosen: a change asks an open page for another `check`. */
+	state: { hex: bool(), vieneu: bool() },
 	methods: {
 		check: method(obj({ session: SessionId }), VoiceState),
 		/** What this machine can do for such settings, wherever they are. */
@@ -76,9 +76,13 @@ export const Voice = voicePlugin.remote("voice", {
 		),
 		/**
 		 * The newest finished answer after a time, spoken; null when there is none, nothing in it to speak, or it answers
-		 * something the caller didn't speak and the settings don't say every answer.
+		 * something the caller didn't speak and the settings don't say every answer. `instead`: VieNeu was asked and
+		 * couldn't, so macOS speaks.
 		 */
-		speak: method(obj({ session: SessionId, after: EpochMs }), union([bytes(), nul()])),
+		speak: method(
+			obj({ session: SessionId, after: EpochMs }),
+			union([obj({ sound: bytes(), instead: bool() }), nul()]),
+		),
 		/** Starts getting macOS's speech model for the language: for Admins of this Pi. `engine` says how it goes. */
 		download: method(obj({ language: oneOf(...LANGUAGES) })),
 		/** Who turns speech into text, for the whole Pi. */

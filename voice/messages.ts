@@ -41,6 +41,7 @@ const en = {
 	insecure:
 		"There is no microphone at this address: browsers allow it only over https, or on the machine Pi runs on itself.",
 	"not-macos": "There is no voice here: it needs macOS on the machine Pi runs on.",
+	onlyReads: "There is no microphone here: it needs macOS on the machine Pi runs on.",
 	"no-voice": "Answers aren't spoken: this voice isn't installed on the Mac Pi runs on.",
 	downloading: "macOS is getting the speech model. This can take some minutes.",
 	failed: "Voice doesn't work on the machine Pi runs on.",
@@ -91,6 +92,7 @@ const vi: CatalogShape<typeof en> = {
 	adminOnly: "Chỉ Admin của Pi này đổi được mục này.",
 	insecure: "Không có micro ở địa chỉ này: trình duyệt chỉ cho phép qua https, hoặc ngay trên máy chạy Pi.",
 	"not-macos": "Không có giọng nói ở đây: máy chạy Pi cần dùng macOS.",
+	onlyReads: "Không có micro ở đây: máy chạy Pi cần dùng macOS.",
 	"no-voice": "Câu trả lời không được đọc: giọng này chưa được cài trên máy Mac chạy Pi.",
 	downloading: "macOS đang tải mô hình giọng nói. Việc này có thể mất vài phút.",
 	failed: "Giọng nói không hoạt động trên máy chạy Pi.",

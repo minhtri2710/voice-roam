@@ -161,8 +161,9 @@ it("speaks the newest finished answer once, and nothing where it is only code", 
 	const first = await answer("How is the build?");
 	await voice(async (one, ctx) => {
 		const sound = await one.speak({ session, after: (first - 1) as EpochMs }, ctx);
-		assert.equal(new TextDecoder("latin1").decode(sound!.subarray(4, 8)), "ftyp", "an MPEG-4 file");
-		assert.ok(sound!.length > 5_000);
+		assert.equal(new TextDecoder("latin1").decode(sound!.sound.subarray(4, 8)), "ftyp", "an MPEG-4 file");
+		assert.ok(sound!.sound.length > 5_000);
+		assert.equal(sound!.instead, false);
 		assert.equal(await one.speak({ session, after: first }, ctx), null);
 		await answer("Show me.");
 		assert.equal(await one.speak({ session, after: first }, ctx), null);
