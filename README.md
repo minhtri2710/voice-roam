@@ -11,8 +11,11 @@ Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It
 - **A microphone in the message box** of every session, for who may send there, and only one on a page. Without a hearing
   engine there is none. Talk live sends by itself after a pause and warns of that once in each session, on each device.
 - **Reading aloud:** only answers to what the reader spoke, or every answer if the settings say so. What was spoken is told by
-  comparing a message with what the server last wrote down for that person: at least half of those words have to be in it. This
-  is kept in memory only, so after a restart nothing counts as spoken.
+  comparing a message with what the server wrote down for the same person in the same session: at least half of those words have
+  to be in it. What was written down counts for one message, then it is used up. This is kept in memory only, so after a restart
+  nothing counts as spoken. People who may only read a session have no message box there, and so far nothing is read to them on
+  the page; the server would allow it.
+- **English and Vietnamese** on the page. Only a technical detail macOS gives with a failure stays as it comes.
 - **Speech on the server,** copied from Bots: macOS's own recognizer and voices, and Hex if an Admin of this Pi chooses it.
   Only people use it. Hearing answers needs the right to read the session, dictating and talking live the right to send there.
   The server checks this, not only the page.
@@ -20,8 +23,10 @@ Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It
   choice of Hex. If one place can't be copied, Voice doesn't take over and names it; what was copied before it stays in Voice's
   settings, and asking again copies all anew. Nothing changes in Bots, and later changes don't flow back to it.
 
-Bots isn't needed. While Bots runs, Voice does no speech before it has taken over. Beside a Bots that can't step aside yet it does
-none at all, also when Bots was set back after a takeover; the settings then say "Update Bots first".
+Bots isn't needed. While Bots runs, Voice does no speech before it has taken over. Beside a Bots that can't step aside yet it
+does none at all, also when Bots was set back after a takeover; the settings then say "Update Bots first". If Bots is set back
+while a page is open, that page should log one error (`registry_undeclared`), as Bots' table is gone. A model of it without a
+page showed that; the page test counts it.
 
 ## Systems
 
@@ -38,6 +43,7 @@ npm test
 ```
 
 `test/takeover.test.ts` also runs beside real Bots when `BOTS_OLD` and `BOTS_NEW` name folders of a Bots before and after it
-could step aside. `test/page.test.ts` needs both and a browser; its head says how to run it. It has not run yet. The folder `voice/` comes from Bots; the commit that copied it names the commit it was copied from.
+could step aside. `test/page.test.ts` needs both and a browser; its head says how to run it. It has not run yet. The folder
+`voice/` comes from Bots; the commit that copied it names the commit it was copied from.
 
 MIT, see `LICENSE` and `THIRD_PARTY_NOTICES.md`.
