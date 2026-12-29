@@ -165,7 +165,7 @@ export function useLive(of: LiveOf) {
 					return closed;
 				},
 				hex: () => call((ctx) => plain.hex({}, ctx)),
-				say: (text) => call((ctx) => plain.say({ text }, ctx)),
+				say: (text, entry) => call((ctx) => plain.say({ text, entry }, ctx)),
 				play: sound.play,
 				playing: sound.playing,
 				quiet: () => {

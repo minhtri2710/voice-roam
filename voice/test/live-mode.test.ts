@@ -21,6 +21,8 @@ let sent: string[];
 let box: string[];
 let heardBy: ("sound" | "silence")[];
 let spoken: string[];
+/** By which entry each of them is looked up. */
+let entries: number[];
 let stopped: number;
 let ended: (string | undefined)[];
 /** What the recognizer says at the next close; the words told last without one. */
@@ -68,8 +70,9 @@ const make = (over: Partial<ConstructorParameters<typeof LiveMode>[1]> = {}, bef
 			return { turn, text };
 		},
 		hex: () => hex!(),
-		say: async (text) => {
+		say: async (text, entry) => {
 			spoken.push(text);
+			entries.push(entry);
 			if (isSlow)
 				await new Promise<void>((resolve) => {
 					makes = resolve;
@@ -101,7 +104,7 @@ const make = (over: Partial<ConstructorParameters<typeof LiveMode>[1]> = {}, bef
 	return made;
 };
 beforeEach(() => {
-	[sent, box, heardBy, spoken, ended, closes] = [[], [], [], [], [], []];
+	[sent, box, heardBy, spoken, entries, ended, closes] = [[], [], [], [], [], [], []];
 	[closed, isSlow, makes] = [0, false, undefined];
 	[words, stopped, hex, sendFails, playedOut, playedLevel] = ["", 0, undefined, false, undefined, 0.1];
 	mode = make();
@@ -535,4 +538,40 @@ it("stops reading at a typed message also after one of his own never showed", as
 		mode.answer({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1 3" });
 		assert.equal(stopped, 1);
 	}
+});
+
+it("looks each sentence up by its own answer when a report comes, while it is written and as it is finished", async () => {
+	const [asked, one, two, three] = ["1", "Two jobs run.", "The other one waits.", "Nothing is red."];
+	mode = make({}, { ...NEW, asked });
+	mode.answer({ id: 0, partial: `${one} The`, done: undefined, busy: true, newest: 1, asked });
+	await quiet(1);
+	mode.answer({ id: 0, partial: `${one} ${two} No`, done: undefined, busy: true, newest: 2, asked });
+	mode.answer({ id: 3, partial: undefined, done: `${one} ${two} ${three}`, busy: true, newest: 4, asked });
+	// The page may show the finished answer once more as one being written.
+	mode.answer({ id: 3, partial: `${one} ${two}`, done: `${one} ${two} ${three}`, busy: true, newest: 4, asked });
+	mode.answer({
+		id: 3,
+		partial: "The report is in. It",
+		done: `${one} ${two} ${three}`,
+		busy: true,
+		newest: 4,
+		asked,
+	});
+	for (let sentence = 0; sentence < 4; sentence++) {
+		playedOut?.();
+		await quiet(1);
+	}
+	assert.deepEqual(spoken, [one, two, three, "The report is in."]);
+	assert.deepEqual(entries, [1, 1, 3, 4]);
+	assert.equal(stopped, 0);
+});
+
+it("looks what is written after a typed message up by that message", async () => {
+	mode = make({}, { ...NEW, asked: "1" });
+	mode.answer({ id: 0, partial: "Two jobs run. The", done: undefined, busy: true, newest: 1, asked: "1" });
+	await quiet(1);
+	const partial = "Two jobs run. The other one waits. No";
+	mode.answer({ id: 0, partial, done: undefined, busy: true, newest: 5, asked: "1 5" });
+	await quiet(5);
+	assert.deepEqual([stopped, entries], [1, [1, 5]]);
 });

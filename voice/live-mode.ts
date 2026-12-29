@@ -48,7 +48,7 @@ export type Ports = {
 	readonly close: () => Promise<Heard>;
 	/** Hex's text of what the last close ended. */
 	readonly hex: () => Promise<string | null>;
-	readonly say: (text: string) => Promise<Uint8Array | null>;
+	readonly say: (text: string, entry: number) => Promise<Uint8Array | null>;
 	/** Until it was played, or stopped by `quiet`. */
 	readonly play: (sound: Uint8Array) => Promise<void>;
 	/** How loud what is played is now. */
@@ -70,6 +70,8 @@ export type Answer = {
 	readonly closed?: boolean;
 	readonly done: string | undefined;
 	readonly busy: boolean;
+	/** The newest entry of the conversation. */
+	readonly newest?: number;
 	/** The entries of the messages people sent, in order, with spaces between. */
 	readonly asked?: string;
 };
@@ -111,7 +113,10 @@ export class LiveMode {
 	#read = 0;
 	#last = "";
 	#muted = false;
-	#queue: { readonly text: string; sound?: Promise<Uint8Array | null> }[] = [];
+	/** The newest entry when the answer that is being written began. */
+	#since: number | undefined;
+	/** With each sentence the entry it is looked up by: its own answer's, or `#since`. */
+	#queue: { readonly text: string; readonly entry: number; sound?: Promise<Uint8Array | null> }[] = [];
 	/** Something is read or made for it; `#playing`: it sounds. */
 	#reading = false;
 	#playing = false;
@@ -199,7 +204,7 @@ export class LiveMode {
 		this.#ports.changed();
 	}
 
-	answer({ id, partial, closed = false, done, busy, asked = "" }: Answer): void {
+	answer({ id, partial, closed = false, done, busy, newest = 0, asked = "" }: Answer): void {
 		if (this.#over) return;
 		this.#busy = busy;
 		const messages = asked.split(" ").map(Number);
@@ -213,15 +218,18 @@ export class LiveMode {
 			if (this.#own.shift() === undefined) typed = message;
 		}
 		if (typed > 0) this.#hush();
+		// The answer that was just finished may be told once more as one being written.
+		const isWritten = partial !== undefined && partial !== "" && !this.#last.startsWith(partial);
+		if (!isWritten || typed > 0) this.#since = undefined;
 		if (done !== undefined && id !== this.#id) {
 			// What was answered before a typed message isn't read after it.
-			if (id > typed) this.#add(ready(done, this.#of.language, true));
-			[this.#id, this.#read, this.#last] = [id, 0, done];
+			if (id > typed) this.#add(ready(done, this.#of.language, true), id);
+			[this.#id, this.#read, this.#last, this.#since] = [id, 0, done, undefined];
 			this.#awaits = false;
-		} else if (partial !== undefined && partial !== "" && !this.#last.startsWith(partial)) {
-			// The answer that was just finished may be told once more as one being written.
+		} else if (isWritten) {
 			this.#last = "";
-			this.#add(ready(partial, this.#of.language, closed));
+			this.#since ??= newest;
+			this.#add(ready(partial, this.#of.language, closed), this.#since);
 			this.#awaits = false;
 		}
 		if (!busy) this.#muted = false;
@@ -332,8 +340,9 @@ export class LiveMode {
 		});
 	}
 
-	#add(sentences: readonly string[]): void {
-		if (this.#of.speaks && !this.#muted) for (const text of sentences.slice(this.#read)) this.#queue.push({ text });
+	#add(sentences: readonly string[], entry: number): void {
+		if (this.#of.speaks && !this.#muted)
+			for (const text of sentences.slice(this.#read)) this.#queue.push({ text, entry });
 		this.#read = Math.max(this.#read, sentences.length);
 	}
 
@@ -353,13 +362,13 @@ export class LiveMode {
 	async #readOn(mine: number): Promise<void> {
 		for (let next = this.#queue.shift(); next !== undefined; next = this.#queue.shift()) {
 			// The one after it is made while this one plays.
-			const made = next.sound ?? this.#ports.say(next.text);
+			const made = next.sound ?? this.#ports.say(next.text, next.entry);
 			const sound = await made.catch(() => null);
 			if (mine !== this.#reads) return;
 			if (sound === null) continue;
 			// He began to speak while it was made: it waits, and his words drop it.
 			if (this.#sinceRead >= TAIL_MS / PIECE_MS && this.#isHis()) {
-				this.#queue.unshift({ text: next.text, sound: Promise.resolve(sound) });
+				this.#queue.unshift({ ...next, sound: Promise.resolve(sound) });
 				this.#stopped();
 				return;
 			}
@@ -368,7 +377,7 @@ export class LiveMode {
 			const played = this.#ports.play(sound).catch(() => {});
 			const after = this.#queue[0];
 			if (after !== undefined) {
-				after.sound = this.#ports.say(after.text);
+				after.sound = this.#ports.say(after.text, after.entry);
 				after.sound.catch(() => {});
 			}
 			await played;

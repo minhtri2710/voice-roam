@@ -243,7 +243,7 @@ export function serveLiveVoice(
 					byMacos = false;
 					return null;
 				},
-				say: async ({ text }, ctx) => {
+				say: async ({ text, entry }, ctx) => {
 					// Taken before any wait: a `quiet` that comes meanwhile is meant for this one too.
 					const { signal } = reading;
 					await allowed();
@@ -253,7 +253,8 @@ export function serveLiveVoice(
 						const isTheirs =
 							answers === "every" ||
 							(caller.kind === "person" &&
-								(await said.isAnswered(key, caller.person, session, undefined, root)));
+								(entry ?? 0) > 0 &&
+								(await said.isAnswered(key, caller.person, session, { entry }, root)));
 						if (!isTheirs) return undefined;
 						return language === "vi" ? vieneu.read({}, root) : FIRST;
 					}, ctx);

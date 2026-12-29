@@ -29,6 +29,8 @@ it("gives the newest finished answer that has words", () => {
 	const { id, done } = answerIn(view(undefined, [entry(3, [text("Done.")]), entry(5, [CALL])]));
 	assert.deepEqual([id, done], [3, "Done."]);
 	assert.equal(answerIn(undefined).id, 0);
+	assert.equal(answerIn(view(undefined, [entry(3, [text("Done.")]), entry(5, [CALL])])).newest, 5);
+	assert.equal(answerIn(undefined).newest, 0);
 });
 
 it("tells which messages people sent, and none of an agent, a plugin or the model", () => {

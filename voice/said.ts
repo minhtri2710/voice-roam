@@ -36,6 +36,7 @@ export type Said = {
 	request?: string;
 };
 type Sent = { readonly key: CallerKey; readonly session: SessionId; readonly request: string; entry?: number };
+type Answered = { readonly at?: number | undefined; readonly entry?: number };
 type Message = { readonly id: number; readonly at: number; readonly text: string; readonly person: string | undefined };
 type Entry = {
 	readonly id: number;
@@ -103,7 +104,8 @@ export class SaidWords {
 	}
 
 	/**
-	 * Whether the person spoke the message that the answer of `answeredAt` followed; without a time, the newest message.
+	 * Whether the person spoke the message that an answer followed: the newest one before the answer of the time `at`, or
+	 * the newest one up to `entry`; without both, the newest of all. An `entry` that doesn't exist follows none.
 	 * Reports of subagents and other plugins' news are messages too. The person's messages before it come first: one of
 	 * them may have used up what was said, though nobody asked for its answer.
 	 */
@@ -111,7 +113,7 @@ export class SaidWords {
 		key: CallerKey,
 		person: string,
 		session: SessionId,
-		answeredAt: number | undefined,
+		answer: Answered,
 		root: Call,
 	): Promise<boolean> {
 		const conversation = await mainOf(session, root);
@@ -124,7 +126,7 @@ export class SaidWords {
 		}
 		const open = this.#all.filter((one) => one.key === key && one.session === session && one.message === undefined);
 		const since = open[0]?.at ?? Number.POSITIVE_INFINITY;
-		const messages = await messagesBefore(session, conversation, answeredAt, since, root);
+		const messages = await messagesBefore(session, conversation, answer, since, root);
 		let isSpoken = false;
 		for (const one of messages.toReversed()) isSpoken = one.person === person && this.isIn(key, session, one);
 		for (const one of open) one.at = Math.max(one.at, messages[0]?.at ?? 0);
@@ -143,23 +145,24 @@ async function mainOf(session: SessionId, root: Call): Promise<ConversationKey> 
 async function messagesBefore(
 	session: SessionId,
 	conversation: ConversationKey,
-	answeredAt: number | undefined,
+	{ at, entry: upTo }: Answered,
 	since: number,
 	root: Call,
 ): Promise<Message[]> {
 	const messages: Message[] = [];
 	const held = withTicks(await root.get(AgentConversation, { session, conversation }), "read");
 	if (held === undefined) return messages;
-	let isPast = answeredAt === undefined;
-	let maxEntry: number | undefined;
+	let isPast = at === undefined;
+	let maxEntry = upTo;
 	for (let page = 0; page < PAGES; page++) {
 		const query = { limit: PAGE, ...(maxEntry === undefined ? {} : { maxEntry }) };
 		const { items, more } = await held.entries(query as never, root);
 		const read = items as readonly Entry[];
+		if (page === 0 && upTo !== undefined && read.at(-1)?.id !== upTo) return messages;
 		for (const entry of read.toReversed()) {
 			const first = entry.model?.[0];
 			if (!isPast) {
-				isPast = first?.role === "assistant" && first.timestamp === answeredAt;
+				isPast = first?.role === "assistant" && first.timestamp === at;
 				continue;
 			}
 			const author = inputAuthor(entry);

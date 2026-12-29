@@ -17,7 +17,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
 	owner as machineOwner,
@@ -171,7 +171,12 @@ it("speaks in the live mode only what follows a spoken message, unless every ans
 		if (listen !== "ready") return test.skip(`no English here: ${listen}`);
 		const live = await ctx.get(LiveVoice, { session, tab: "one" });
 		await live.begin({ names: [] }, ctx);
-		const says = async () => (await live.say({ text: "The build is green." }, ctx)) !== null;
+		const conversation = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_MAIN }), "read")!;
+		const says = async () => {
+			const { items } = await conversation.entries({ limit: 1 }, ctx);
+			const entry = Number((items[0] as { id: number }).id);
+			return (await live.say({ text: "The build is green.", entry }, ctx)) !== null;
+		};
 		await answerTo(owner, "Typed while the microphone is on");
 		assert.equal(await says(), false);
 		await set({ answers: "every" });

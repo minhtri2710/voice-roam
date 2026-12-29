@@ -184,7 +184,7 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 						const last = answers.at(-1);
 						const text = last !== undefined && last.at > after ? spoken(last.text, language) : "";
 						const isTheirs = () =>
-							caller.kind === "person" && said.isAnswered(key, caller.person, session, last?.at, root);
+							caller.kind === "person" && said.isAnswered(key, caller.person, session, { at: last?.at }, root);
 						if (text !== "" && which !== "every" && !(await isTheirs())) return null;
 						const made = text === "" ? null : await read(language, text, ctx, root);
 						return talks.has(key) ? null : made;

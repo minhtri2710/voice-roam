@@ -19,7 +19,8 @@ Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It
   own voice while an answer plays. Headphones are known by the name of the default output, which not every browser tells; without
   a name the canceller stays on. What the agent writes before a tool call is read at once. And the agent is asked for
   short spoken answers to what Talk live sent, if answers are read aloud, also when the talk ends before the answer. As soon as
-  a typed message or anything else is part of what it answers, it isn't.
+  a typed message or anything else is part of what it answers, it isn't. If only what the reader spoke is read aloud, what the
+  agent writes after a subagent's report or other news joined its running work isn't read either, as with ordinary answers.
 - **English and Vietnamese** on the page. Only a technical detail macOS gives with a failure stays as it comes.
 - **Speech on the server,** copied from Bots: macOS's own recognizer and voices, and Hex if an Admin of this Pi chooses it.
   Only people use it. Hearing answers needs the right to read the session, dictating and talking live the right to send there.

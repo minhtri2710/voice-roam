@@ -8,6 +8,7 @@ import {
 	nul,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	SessionId,
 	str,
@@ -59,10 +60,14 @@ export const LiveVoice = voicePlugin.remote("live-voice", {
 		/** The page sends these closed turns by itself now, as its message with this id: that one counts as spoken. */
 		sends: method(obj({ request: Request, turns: arr(int({ min: 0 }), { max: 200 }) })),
 		/**
-		 * A sentence as sound (a WAV); null once `quiet` stopped it, and after a message the caller didn't speak unless the
-		 * settings say every answer.
+		 * A sentence as sound (a WAV); null once `quiet` stopped it, and unless the settings say every answer, also when the
+		 * caller didn't speak the newest message up to `entry`: the answer's own, or the newest one when it began. Without an
+		 * `entry` that exists nobody knows, so it is null too.
 		 */
-		say: method(obj({ text: str({ min: 1, max: SPOKEN_MAX }) }), union([bytes(), nul()])),
+		say: method(
+			obj({ text: str({ min: 1, max: SPOKEN_MAX }), entry: opt(int({ min: 0 })) }),
+			union([bytes(), nul()]),
+		),
 		quiet: method(),
 		end: method(),
 	},

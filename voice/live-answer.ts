@@ -25,6 +25,7 @@ export function answerIn(view: ConversationView | undefined): Answer {
 		partial,
 		closed: partial !== undefined && writing?.content.at(-1)?.type !== "text",
 		busy: live?.run !== undefined,
+		newest: Number(view?.entries.at(-1)?.id ?? 0),
 		asked: (view?.entries ?? [])
 			.filter((entry) => inputAuthor(entry)?.kind === "person")
 			.map(({ id }) => id)
