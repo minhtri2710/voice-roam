@@ -284,6 +284,7 @@ it("reads the sentence before a tool call while the tool runs, once", async () =
 });
 
 it("has to show anew that it doesn't hear itself when headphones come or go", async () => {
+	await quiet(10);
 	await readOut(ANSWER, 0.001);
 	assert.equal(mode.shown.over, true);
 	mode.otherRoom();
