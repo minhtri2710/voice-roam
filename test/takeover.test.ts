@@ -22,6 +22,7 @@ import { owner as machineOwner, type PagePerson, person, testServer } from "@ear
 import { FIRST_SETTINGS, type Settings, SettingsKind } from "../contract.ts";
 import { settingsAt, settingsRows } from "../src/places.ts";
 import { Takeover } from "../takeover/contract.ts";
+import { HasTable, Meets } from "../takeover/meets.ts";
 import { Voice } from "../voice/contract.ts";
 import { LiveVoice } from "../voice/live-contract.ts";
 import { RATE, wavOf } from "../voice/wav.ts";
@@ -282,6 +283,27 @@ it("does no speech beside a Bots that can't step aside or before the takeover is
 		await changeBots(bots, "old");
 		await t.apply(context);
 		await does(false, "Bots set back");
+	} finally {
+		await t.close(context);
+	}
+});
+
+it("tells a page of the takeover only while that page has Bots' table", async () => {
+	const { t, owner, pi, as, take } = await open(await standIn());
+	try {
+		told.hex = false;
+		told.places = [{ workspace: pi, name: "Pi", voice: VI }];
+		await as(owner, (ctx) => assert.rejects(ctx.get(Meets, { page: "one" }), /doesn't have Bots' table/));
+		await as(owner, async (ctx) => {
+			await ctx.get(HasTable, { page: "one" });
+			const { taken } = await ctx.get(Meets, { page: "one" });
+			assert.equal(taken.value, false);
+			await assert.rejects(ctx.get(Meets, { page: "two" }), /doesn't have Bots' table/);
+			await take();
+			await until(taken, (is) => is, ctx);
+		});
+		await as(owner, (ctx) => assert.rejects(ctx.get(Meets, { page: "one" }), /doesn't have Bots' table/));
+		assert.deepEqual(t.errors, []);
 	} finally {
 		await t.close(context);
 	}
