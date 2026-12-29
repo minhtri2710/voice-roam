@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "beowulf.voice",
+	"version": "0.1.0",
+	"title": "Voice",
+	"description": "Speech for every session: talk instead of typing, talk live, and hear answers read aloud. Off until an Admin turns it on.",
+	"icon": "mic",
+	"requires": ["pi.coding", "pi.harness", "pi.sessions", "pi.things", "pi.transcript"]
+}

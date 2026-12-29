@@ -1,0 +1,37 @@
+{
+	"name": "voice-roam",
+	"version": "0.1.0",
+	"description": "Speech for every session: talk instead of typing, talk live, and hear answers read aloud. Off until an Admin turns it on.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"peerDependenciesMeta": {
+		"@earendil-works/pi-roam": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@testing-library/dom": "10.4.2",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.1-rc"
+	},
+	"scripts": {
+		"link": "node link.mjs",
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --test --test-timeout=120000 \"{.,voice}/test/*.test.ts\""
+	},
+	"exports": {
+		"./contract.ts": "./contract.ts"
+	}
+}
