@@ -2,7 +2,7 @@
 // The program is a stand-in, nothing is fetched.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { chmod, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -117,13 +117,19 @@ it("tells no path when the list of speakers fails, and starts nothing for who ma
 	const viewer = await person(t, { name: "Val", in: [session as never], role: "viewer" }, context);
 	await writeFile(join(home, "mode"), "fail");
 	try {
-		await asPerson(owner, async (ctx) =>
-			assert.rejects((await ctx.get(VieneuVoice, {})).speakers({}, ctx), (error: Error) => {
-				assert.match(error.message, /no list of speakers/);
-				assert.doesNotMatch(error.message, /\//);
-				return true;
-			}),
-		);
+		await asPerson(owner, async (ctx) => {
+			const one = await ctx.get(VieneuVoice, {});
+			for (const call of [
+				() => one.speakers({}, ctx),
+				() => one.setSpeaker({ speaker: "mai_anh" }, ctx),
+				() => one.sample({ speaker: "mai_anh" }, ctx),
+			])
+				await assert.rejects(call(), (error: Error) => {
+					assert.match(error.message, /no list of speakers/);
+					assert.doesNotMatch(error.message, /\//);
+					return true;
+				});
+		});
 		// It would fail here too if the program were started.
 		assert.deepEqual(await asPerson(viewer, async (ctx) => (await ctx.get(VieneuVoice, {})).speakers({}, ctx)), []);
 	} finally {
@@ -166,6 +172,21 @@ it("lets macOS read when it fails, and says so; English is macOS's anyway", MAC,
 		assert.deepEqual([isMacos(english!.sound), english!.instead], [true, false]);
 	} finally {
 		await set({ language: "vi" });
+	}
+});
+
+const NO_ROOT = process.getuid?.() === 0 ? { skip: "root may delete anything" } : HERE;
+it("answers a removal that fails halfway without an error of its own, and says what is left", NO_ROOT, async () => {
+	await chmod(home, 0o500);
+	try {
+		await asPerson(owner, async (ctx) => {
+			const one = await ctx.get(VieneuVoice, {});
+			assert.equal(await one.remove({}, ctx), null);
+			const files = await until(one.files, (now) => now?.failure === "left", within("the failure", ctx));
+			assert.deepEqual([files?.state, files?.left], ["absent", true]);
+		});
+	} finally {
+		await chmod(home, 0o700);
 	}
 });
 
