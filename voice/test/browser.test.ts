@@ -339,9 +339,11 @@ it(
 		await sleep(1_000);
 		assert.deepEqual(await b.evaluate("[isOpen(), document.querySelector('[data-live]')]"), [false, null]);
 
-		await press("the microphone again", one(TALK));
-		await live("listening");
+		await press("the microphone again", one(TALK), 2);
+		await sleep(1_000);
 		assert.equal(await b.evaluate(there(DETAILS)), false, "warned there already");
+		assert.equal(await b.evaluate(there("[data-live]")), true, "the double click that started it left it on");
+		await live("listening");
 		await press("the end", one(TALK));
 		await waitFor("the end", `!(${there("[data-live]")})`);
 		await open(path(sessions.ideas));

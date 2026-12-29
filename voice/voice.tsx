@@ -404,16 +404,15 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 	const name = live.shown === undefined ? t("talk") : `${t("end")}. ${t(stateOf(live.shown))}`;
 	const openDetails = () => popup.onOpenChange(true);
 	const { isHeld, ...hold } = useHold(isOn ? undefined : openDetails);
-	const endedAt = useRef(Number.NEGATIVE_INFINITY);
-	const end = () => {
-		endedAt.current = performance.now();
-		live.end();
+	const turnedAt = useRef(Number.NEGATIVE_INFINITY);
+	const press = (at: number) => {
+		if (isFirst) return openDetails();
+		// The second click of a double click takes nothing back: neither the start nor the end.
+		if (at - turnedAt.current <= DOUBLE_MS) return;
+		turnedAt.current = at;
+		if (isOn) live.end();
+		else void live.start(names);
 	};
-	const start = () => {
-		// The second click of a double click that ended it opens no microphone.
-		if (performance.now() - endedAt.current > DOUBLE_MS) void live.start(names);
-	};
-	const press = isOn ? end : isFirst ? openDetails : start;
 	return (
 		<>
 			{live.shown === undefined ? (
@@ -438,9 +437,9 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 				data-talk={isOn ? "live" : "idle"}
 				hierarchy="tertiary"
 				{...hold}
-				onClick={({ detail }) => {
+				onClick={({ detail, timeStamp }) => {
 					// The finger that opened the details lets go; a key is no finger.
-					if (detail === 0 || !isHeld()) press();
+					if (detail === 0 || !isHeld()) press(timeStamp);
 				}}
 				onContextMenu={(event) => {
 					event.preventDefault();
