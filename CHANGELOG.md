@@ -10,6 +10,7 @@
 - Added: everything on the page in Vietnamese too.
 - Added: Talk live runs without the echo canceller on headphones, reads what the agent writes before a tool call at once, and asks
   for short spoken answers to what it sent.
+- Added: the screen stays on during Talk live, where the browser allows it, so a phone that locks itself doesn't end the talk.
 - Added: Talk live warns once in each session that it sends by itself.
 - Fixed: a double press on "Start talking" no longer presses what lies behind the box. For 0.6 seconds after it, no press of a
   finger or the mouse counts anywhere on the page; keys do.

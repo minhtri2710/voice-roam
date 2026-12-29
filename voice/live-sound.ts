@@ -58,6 +58,7 @@ export function liveSound(): LiveSound {
 	const samples = new Float32Array(meter.fftSize);
 	let stream: MediaStream | undefined;
 	let follow: (() => void) | undefined;
+	let awake: Promise<WakeLockSentinel | undefined> | undefined;
 	let closed = false;
 	let heard = 0;
 	let now: { readonly source: AudioBufferSourceNode; readonly done: () => void } | undefined;
@@ -75,6 +76,7 @@ export function liveSound(): LiveSound {
 		quiet();
 		if (follow !== undefined) navigator.mediaDevices.removeEventListener("devicechange", follow);
 		release(stream);
+		void awake?.then((lock) => lock?.release()).catch(() => {});
 		void context.close();
 	};
 	return {
@@ -104,6 +106,8 @@ export function liveSound(): LiveSound {
 				source.connect(node);
 			};
 			use(first);
+			// A phone that locks itself hides the page, which ends the talk. Not every browser has or gives this.
+			awake = navigator.wakeLock?.request("screen").catch(() => undefined);
 			// The canceller belongs to an open microphone, so another one is opened. Where that fails, the old one stays.
 			const look = async () => {
 				const now = await wearsHeadphones();

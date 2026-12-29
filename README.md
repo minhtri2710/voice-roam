@@ -51,6 +51,8 @@ on was one Mac, see [Systems](#systems). So it isn't known how well the micropho
   short spoken answers to what Talk live sent, if answers are read aloud, also when the talk ends before the answer. As soon as
   a typed message or anything else is part of what it answers, it isn't. If only what the reader spoke is read aloud, what the
   agent writes after a subagent's report or other news joined its running work isn't read either, as with ordinary answers.
+  Until the talk ends the screen stays on, where the browser allows it, as a phone that locks itself would end the talk.
+  Locking it by hand or going to another app still ends it.
 - **English and Vietnamese** on the page. Only a technical detail macOS gives with a failure stays as it comes.
 - **Speech on the server,** copied from Bots: macOS's own recognizer and voices, and Hex if an Admin of this Pi chooses it.
   Only people use it. Hearing answers needs the right to read the session, dictating and talking live the right to send there.
