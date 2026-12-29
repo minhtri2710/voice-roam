@@ -44,6 +44,8 @@ import { Wave } from "./wave.tsx";
 export type VoiceProps = { readonly session: SessionId; readonly onText: (text: string) => void };
 
 const AGAIN_MS = 3_000;
+/** Between the two presses of a double click. */
+const DOUBLE_MS = 600;
 /** Who hears the reader, as they were last told on this device. */
 export const Told = plugin(voicePlugin.name).pageSlot<string>("voice-told", {
 	initial: "",
@@ -421,7 +423,16 @@ function TalkLive({ live, hex, line, noVoice, popup, row }: TalkLiveProps) {
 	const name = live.shown === undefined ? t("talk") : `${t("end")}. ${t(stateOf(live.shown))}`;
 	const openDetails = () => popup.onOpenChange(true);
 	const { isHeld, ...hold } = useHold(isOn ? undefined : openDetails);
-	const press = isOn ? live.end : isFirst ? openDetails : () => void live.start(names);
+	const endedAt = useRef(Number.NEGATIVE_INFINITY);
+	const end = () => {
+		endedAt.current = performance.now();
+		live.end();
+	};
+	const start = () => {
+		// The second click of a double click that ended it opens no microphone.
+		if (performance.now() - endedAt.current > DOUBLE_MS) void live.start(names);
+	};
+	const press = isOn ? end : isFirst ? openDetails : start;
 	return (
 		<>
 			{live.shown === undefined ? (
