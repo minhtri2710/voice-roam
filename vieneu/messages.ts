@@ -50,7 +50,7 @@ const vi: CatalogShape<typeof en> = {
 	sample: "Nghe thử",
 	sampleAgain: "Trình duyệt chưa phát được. Hãy bấm lần nữa.",
 	sampleFailed: "Không đọc được câu mẫu. Hãy thử lại sau giây lát.",
-	sampleTalking: "Không nghe thử khi đang nói chuyện",
+	sampleTalking: "Chưa nghe thử được",
 	fetch: "Tải VieNeu, giọng tiếng Việt tự nhiên hơn",
 	fetchLine: (mb) =>
 		`Tải ${mb} MB: chương trình VieNeu-TTS-Rust 0.2.8 và một danh sách từ trên GitHub (vuisme, pnnbao97), cùng mô hình VieNeu-TTS-v3-Turbo trên Hugging Face (pnnbao-ump). Cả ba đều theo giấy phép Apache-2.0. Còn tranh cãi về việc mọi người có giọng được mô phỏng đã đồng ý hay chưa. VieNeu chỉ chạy trên máy này và cần khoảng 0,75 GB bộ nhớ khi đọc.`,
