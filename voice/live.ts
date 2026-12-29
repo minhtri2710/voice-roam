@@ -4,7 +4,6 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type ConversationView,
-	type LiveState,
 	PageConnection,
 	useAction,
 	useHeld,
@@ -14,9 +13,11 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VoiceProjects } from "../contract.ts";
+import { answerIn } from "./live-answer.ts";
 import { type LIVE_ENDS, LiveVoice } from "./live-contract.ts";
 import { type Answer, LiveMode, type LiveShown } from "./live-mode.ts";
 import { type LiveSound, liveSound } from "./live-sound.ts";
+import { ShortAnswers } from "./short-contract.ts";
 import { useSummary } from "./summary.ts";
 import type { Language } from "./text.ts";
 
@@ -42,27 +43,6 @@ export type LiveOf = {
 	readonly onLive: (on: boolean) => void;
 };
 type Running = { mode?: LiveMode; readonly sound: LiveSound };
-type Message = {
-	readonly role: string;
-	readonly content: readonly { readonly type: string; readonly text?: string }[];
-};
-const textOf = (message: Message | undefined) =>
-	message?.role === "assistant"
-		? message.content.flatMap(({ type, text }) => (type === "text" && text ? [text] : [])).join("\n\n")
-		: "";
-
-/** The newest answer of a conversation, and the one being written. */
-function answerIn(view: ConversationView | undefined): Answer {
-	const live = view?.docs["pi.live"] as LiveState | undefined;
-	const newest = view?.entries.findLast(({ model }) => textOf(model?.[0] as Message | undefined) !== "");
-	return {
-		id: Number(newest?.id ?? 0),
-		done: newest && textOf(newest.model?.[0] as Message | undefined),
-		partial: textOf(live?.generation?.message as Message | undefined) || undefined,
-		busy: live?.run !== undefined,
-	};
-}
-
 /** What the reader's own projects are called, for macOS to expect. */
 export function useNames(): readonly string[] {
 	const projects = useSelection(VoiceProjects, { workspace: PI_WORKSPACE });
@@ -104,6 +84,13 @@ export function useLive(of: LiveOf) {
 	const told = useRef<Answer>(undefined);
 	const view = useWatch(shown === undefined ? undefined : reader?.view) as ConversationView | undefined;
 	const answer = answerIn(view);
+	// While he talks and hears the answers, the agent is asked for short ones.
+	const isHeard = shown !== undefined && speaks;
+	useHeld(
+		ShortAnswers,
+		useMemo(() => (isHeard && main ? { session, conversation: main } : undefined), [isHeard, session, main]),
+		NOTHING,
+	);
 
 	const plain = held?.plain;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another language asks macOS again
@@ -206,6 +193,7 @@ export function useLive(of: LiveOf) {
 			await sound.open(
 				(piece) => mode.piece(piece),
 				() => end("microphone"),
+				() => mode.otherRoom(),
 			);
 		} catch (error) {
 			if (!isOver()) end((error as Error).name === "NotAllowedError" ? "noMicrophone" : "failed");
@@ -216,11 +204,11 @@ export function useLive(of: LiveOf) {
 	};
 
 	const isOn = shown !== undefined;
-	const { id, done, partial, busy } = answer;
+	const { id, done, partial, closed = false, busy } = answer;
 	useEffect(() => {
-		told.current = isOn && view !== undefined ? { id, done, partial, busy } : undefined;
+		told.current = isOn && view !== undefined ? { id, done, partial, closed, busy } : undefined;
 		if (told.current !== undefined) now.current?.mode?.answer(told.current);
-	}, [isOn, view, id, done, partial, busy]);
+	}, [isOn, view, id, done, partial, closed, busy]);
 	// Before the end: words that come with it go into the box too.
 	const words = held?.data.words;
 	useEffect(() => {

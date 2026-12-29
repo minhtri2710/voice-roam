@@ -1,11 +1,12 @@
 // The microphone and the loudspeaker of the live mode. What is read plays through the page, as a browser can only take its
 // own page's sound out of what the microphone hears.
+import { isWorn } from "./headphones.ts";
 import { PIECE_MS } from "./live-mode.ts";
 import { RATE } from "./wav.ts";
 
 export type LiveSound = {
-	/** Opens the microphone; `onLost`: it was taken away. */
-	readonly open: (onPiece: (sound: Float32Array) => void, onLost: () => void) => Promise<void>;
+	/** Opens the microphone; `onLost`: it was taken away; `onRoom`: headphones came or went. */
+	readonly open: (onPiece: (sound: Float32Array) => void, onLost: () => void, onRoom: () => void) => Promise<void>;
 	readonly play: (sound: Uint8Array) => Promise<void>;
 	/** How loud what plays is now, from 0 to 1. */
 	readonly playing: () => number;
@@ -39,6 +40,13 @@ export function piecesOf(rate: number, onPiece: (sound: Float32Array) => void): 
 	};
 }
 
+const wearsHeadphones = () => navigator.mediaDevices.enumerateDevices().then(isWorn, () => false);
+const microphone = (echoCancellation: boolean) =>
+	navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation, noiseSuppression: true } });
+const release = (stream: MediaStream | undefined) => {
+	for (const track of stream?.getTracks() ?? []) track.stop();
+};
+
 /** To be called in a press: browsers let a page sound only from there. */
 export function liveSound(): LiveSound {
 	const context = new AudioContext();
@@ -49,6 +57,7 @@ export function liveSound(): LiveSound {
 	meter.connect(context.destination);
 	const samples = new Float32Array(meter.fftSize);
 	let stream: MediaStream | undefined;
+	let follow: (() => void) | undefined;
 	let closed = false;
 	let heard = 0;
 	let now: { readonly source: AudioBufferSourceNode; readonly done: () => void } | undefined;
@@ -62,19 +71,16 @@ export function liveSound(): LiveSound {
 		if (closed) return;
 		closed = true;
 		quiet();
-		for (const track of stream?.getTracks() ?? []) track.stop();
+		if (follow !== undefined) navigator.mediaDevices.removeEventListener("devicechange", follow);
+		release(stream);
 		void context.close();
 	};
 	return {
-		open: async (onPiece, onLost) => {
-			stream = await navigator.mediaDevices.getUserMedia({
-				audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-			});
-			if (closed) {
-				for (const track of stream.getTracks()) track.stop();
-				return;
-			}
-			for (const track of stream.getTracks()) track.addEventListener("ended", onLost, { once: true });
+		open: async (onPiece, onLost, onRoom) => {
+			let worn = await wearsHeadphones();
+			if (closed) return;
+			const first = await microphone(!worn);
+			if (closed) return release(first);
 			// An AudioWorklet would need a script of its own, which Pi's page takes from Pi's folder alone.
 			const node = context.createScriptProcessor(2_048, 1, 1);
 			const hear = piecesOf(context.sampleRate, onPiece);
@@ -86,7 +92,34 @@ export function liveSound(): LiveSound {
 			};
 			// It runs only on its way to the loudspeaker, and gives silence.
 			node.connect(context.destination);
-			context.createMediaStreamSource(stream).connect(node);
+			let source: MediaStreamAudioSourceNode | undefined;
+			const use = (next: MediaStream) => {
+				for (const track of next.getTracks()) track.addEventListener("ended", onLost, { once: true });
+				source?.disconnect();
+				release(stream);
+				stream = next;
+				source = context.createMediaStreamSource(next);
+				source.connect(node);
+			};
+			use(first);
+			// The canceller belongs to an open microphone, so another one is opened. Where that fails, the old one stays.
+			const look = async () => {
+				const now = await wearsHeadphones();
+				if (closed || now === worn) return;
+				onRoom();
+				const next = await microphone(!now).catch(() => undefined);
+				if (next === undefined) return;
+				if (closed) return release(next);
+				worn = now;
+				use(next);
+			};
+			let looks = Promise.resolve();
+			follow = () => {
+				looks = looks.then(look);
+			};
+			navigator.mediaDevices.addEventListener("devicechange", follow);
+			// The first time, the outputs have names only now that the microphone is allowed.
+			follow();
 		},
 		play: async (sound) => {
 			const buffer = await context.decodeAudioData(new Uint8Array(sound).buffer);

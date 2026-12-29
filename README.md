@@ -15,6 +15,10 @@ Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It
   to be in it. What was written down counts for one message, then it is used up. This is kept in memory only, so after a restart
   nothing counts as spoken. People who may only read a session have no message box there, and so far nothing is read to them on
   the page; the server would allow it.
+- **While somebody talks live:** with headphones the microphone runs without the browser's echo canceller, which can swallow the
+  own voice while an answer plays. Headphones are known by the name of the default output, which not every browser tells; without
+  a name the canceller stays on. What the agent writes before a tool call is read at once. And the session's agent is asked for
+  short spoken answers, which then holds for everyone in that session, if answers are read aloud.
 - **English and Vietnamese** on the page. Only a technical detail macOS gives with a failure stays as it comes.
 - **Speech on the server,** copied from Bots: macOS's own recognizer and voices, and Hex if an Admin of this Pi chooses it.
   Only people use it. Hearing answers needs the right to read the session, dictating and talking live the right to send there.

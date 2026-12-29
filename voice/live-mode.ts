@@ -58,10 +58,14 @@ export type Ports = {
 	readonly changed: () => void;
 	readonly ended: (why: "silence" | undefined) => void;
 };
-/** The answer as it is: `partial` while it is written, `done` once, with the entry's `id`. */
+/**
+ * The answer as it is: `partial` while it is written, `done` once, with the entry's `id`. `closed`: something else follows
+ * what is written, such as a tool call, so its last sentence is whole.
+ */
 export type Answer = {
 	readonly id: number;
 	readonly partial: string | undefined;
+	readonly closed?: boolean;
 	readonly done: string | undefined;
 	readonly busy: boolean;
 };
@@ -179,7 +183,7 @@ export class LiveMode {
 		this.#ports.changed();
 	}
 
-	answer({ id, partial, done, busy }: Answer): void {
+	answer({ id, partial, closed = false, done, busy }: Answer): void {
 		if (this.#over) return;
 		this.#busy = busy;
 		if (!this.#knows) [this.#knows, this.#id, this.#last] = [true, id, done ?? ""];
@@ -190,7 +194,7 @@ export class LiveMode {
 		} else if (partial !== undefined && partial !== "" && !this.#last.startsWith(partial)) {
 			// The answer that was just finished may be told once more as one being written.
 			this.#last = "";
-			this.#add(ready(partial, this.#of.language, false));
+			this.#add(ready(partial, this.#of.language, closed));
 			this.#awaits = false;
 		}
 		if (!busy) this.#muted = false;
@@ -204,6 +208,11 @@ export class LiveMode {
 		this.#hush();
 		this.#muted = this.#busy;
 		this.#ports.changed();
+	}
+
+	/** Headphones came or went: whether its own voice comes back has to be shown anew. */
+	otherRoom(): void {
+		[this.#clear, this.#echoes, this.#proof] = [false, false, undefined];
 	}
 
 	/** The reader ends it: what wasn't sent is dropped. */

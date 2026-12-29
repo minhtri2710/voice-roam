@@ -251,6 +251,31 @@ it("reads the answer sentence by sentence while it is still being written, once"
 	assert.deepEqual([spoken.length, mode.shown.live], [2, "listening"]);
 });
 
+it("reads the sentence before a tool call while the tool runs, once", async () => {
+	const look = "I look at the build.";
+	mode.answer({ id: 0, partial: look, done: undefined, busy: true });
+	await quiet(1);
+	assert.deepEqual(spoken, [], "it could go on");
+	mode.answer({ id: 0, partial: look, closed: true, done: undefined, busy: true });
+	await quiet(1);
+	assert.deepEqual([spoken, mode.shown.live], [[look], "speaking"]);
+	mode.answer({ id: 1, partial: undefined, done: look, busy: true });
+	playedOut?.();
+	await quiet(5);
+	mode.answer({ id: 1, partial: "It is green. Two", done: look, busy: true });
+	await quiet(5);
+	assert.deepEqual(spoken, [look, "It is green."]);
+});
+
+it("has to show anew that it doesn't hear itself when headphones come or go", async () => {
+	await readOut(ANSWER, 0.001);
+	assert.equal(mode.shown.over, true);
+	mode.otherRoom();
+	assert.equal(mode.shown.over, false);
+	await readOut(ANSWER, 0.001);
+	assert.equal(mode.shown.over, true);
+});
+
 it("doesn't listen while it reads as long as nothing shows that the echo is removed", async () => {
 	mode.answer({ id: 1, partial: undefined, done: ANSWER, busy: false });
 	await quiet(1);
