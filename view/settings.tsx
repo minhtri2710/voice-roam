@@ -139,17 +139,21 @@ function FromBots() {
 	const { overlap } = action;
 	const [here, setHere] = useState<Here>();
 	const [failed, setFailed] = useState<string>();
+	/** The offer stays in its place once it was made: else the second click of a double click hits the row that moves up. */
+	const [offered, setOffered] = useState(false);
 	const alone = held?.data.alone;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: Bots turned on or off asks for another look
 	useEffect(() => {
 		if (held === undefined) return;
 		void overlap((ctx) => held.plain.look({}, ctx)).then((result) => {
-			if (result.kind === "done") setHere(result.value);
+			if (result.kind !== "done") return;
+			setHere(result.value);
+			if (result.value.bots === "new" && result.value.mayTake && !held.data.taken) setOffered(true);
 		});
 	}, [held, overlap, alone]);
 	if (held === undefined || here === undefined || alone) return null;
 	if (here.bots === "old") return <RowNote>{t("oldBots")}</RowNote>;
-	if (here.bots === "none" || held.data.taken) return null;
+	if (here.bots === "none" || (held.data.taken && !offered)) return null;
 	const take = async () => {
 		const result = await action.run((ctx) => held.plain.take({}, ctx));
 		if (result.kind === "done") setFailed(result.value.failed?.name);
@@ -157,9 +161,13 @@ function FromBots() {
 	return here.mayTake ? (
 		<>
 			<RowList>
-				<ActionRow disabled={action.pending} label={t("takeOver")} onChoose={() => void take()} />
+				<ActionRow
+					disabled={action.pending || held.data.taken}
+					label={t(held.data.taken ? "tookOver" : "takeOver")}
+					onChoose={() => void take()}
+				/>
 			</RowList>
-			<RowNote>{t("takeOverLine")}</RowNote>
+			<RowNote>{t(held.data.taken ? "tookOverLine" : "takeOverLine")}</RowNote>
 			{failed === undefined ? null : <ErrorLine text={t("takeOverFailed", failed)} />}
 			{action.error === undefined ? null : <ErrorLine text={action.error} />}
 		</>

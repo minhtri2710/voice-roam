@@ -20,6 +20,8 @@ const en = {
 	takeOver: "Take over from Bots",
 	takeOverLine:
 		"Until then Voice does nothing, and Bots keeps its own microphone. Taking over copies the voice settings of Bots for every place and replaces the ones here.",
+	tookOver: "Taken over from Bots",
+	tookOverLine: "Voice has the microphone now, with the voice settings of Bots.",
 	takeOverAdmin: "Only an Admin of this Pi can take over from Bots. Until then Voice does nothing.",
 	takeOverFailed: (place: string) => `Voice didn't take over: the settings of ${place} couldn't be copied.`,
 };
@@ -41,6 +43,8 @@ const vi: CatalogShape<typeof en> = {
 	takeOver: "Tiếp quản từ Bots",
 	takeOverLine:
 		"Cho đến lúc đó Voice không làm gì, và Bots vẫn dùng micro của nó. Khi tiếp quản, cài đặt giọng nói của Bots ở mọi nơi được sao chép sang và thay cho cài đặt ở đây.",
+	tookOver: "Đã tiếp quản từ Bots",
+	tookOverLine: "Giờ Voice dùng micro, với cài đặt giọng nói của Bots.",
 	takeOverAdmin: "Chỉ Admin của Pi này có thể tiếp quản từ Bots. Cho đến lúc đó Voice không làm gì.",
 	takeOverFailed: (place) => `Voice chưa tiếp quản: không sao chép được cài đặt của ${place}.`,
 };
