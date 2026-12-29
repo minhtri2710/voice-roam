@@ -71,7 +71,7 @@ export type Answer = {
 	readonly done: string | undefined;
 	readonly busy: boolean;
 	/** The newest entry of the conversation. */
-	readonly newest?: number;
+	readonly newest: number;
 	/** The entries of the messages people sent, in order, with spaces between. */
 	readonly asked?: string;
 };
@@ -204,7 +204,7 @@ export class LiveMode {
 		this.#ports.changed();
 	}
 
-	answer({ id, partial, closed = false, done, busy, newest = 0, asked = "" }: Answer): void {
+	answer({ id, partial, closed = false, done, busy, newest, asked = "" }: Answer): void {
 		if (this.#over) return;
 		this.#busy = busy;
 		const messages = asked.split(" ").map(Number);

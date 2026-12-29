@@ -15,6 +15,8 @@
   answers, in Talk live too; when it can't, macOS reads and the page says so. While the Admin talks live, the sample is off.
 - Added: what the reader says while the first sentence of an answer is still being made is heard, and a message typed during a
   talk ends the reading.
+- Added: with only spoken messages answered aloud, Talk live reads an answer to its end, also when a subagent's report or other news
+  arrives meanwhile.
 - Added: Voice does no speech beside Bots before it has taken over, and none beside a Bots that can't step aside.
 - Added: an Admin of this Pi can have the voice settings of Bots copied. If one place fails, Voice doesn't take over and
   names it.

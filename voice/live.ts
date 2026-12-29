@@ -211,11 +211,11 @@ export function useLive(of: LiveOf) {
 	};
 
 	const isOn = shown !== undefined;
-	const { id, done, partial, closed = false, busy, asked } = answer;
+	const { id, done, partial, closed = false, busy, newest, asked } = answer;
 	useEffect(() => {
-		told.current = isOn && view !== undefined ? { id, done, partial, closed, busy, asked } : undefined;
+		told.current = isOn && view !== undefined ? { id, done, partial, closed, busy, newest, asked } : undefined;
 		if (told.current !== undefined) now.current?.mode?.answer(told.current);
-	}, [isOn, view, id, done, partial, closed, busy, asked]);
+	}, [isOn, view, id, done, partial, closed, busy, newest, asked]);
 	// Before the end: words that come with it go into the box too.
 	const words = held?.data.words;
 	useEffect(() => {

@@ -59,7 +59,9 @@ const says = async (text: string) => {
 	hears(text);
 	await loud(2);
 };
-const NEW: Answer = { id: 0, partial: undefined, done: undefined, busy: false };
+const NEW: Answer = { id: 0, partial: undefined, done: undefined, busy: false, newest: 0 };
+/** The answer as it is now; its own entry is the newest one unless the case says otherwise. */
+const tells = (now: Omit<Answer, "newest"> & { readonly newest?: number }) => mode.answer({ newest: now.id, ...now });
 const make = (over: Partial<ConstructorParameters<typeof LiveMode>[1]> = {}, before = NEW) => {
 	const ports: Ports = {
 		hear: (sound) => void heardBy.push(sound.some((sample) => sample !== 0) ? "sound" : "silence"),
@@ -111,7 +113,7 @@ beforeEach(() => {
 });
 /** Reads the answer aloud to its end while the microphone hears `level`. */
 const readOut = async (text: string, level: number) => {
-	mode.answer({ id: ++answers, partial: undefined, done: text, busy: false });
+	tells({ id: ++answers, partial: undefined, done: text, busy: false });
 	await settle();
 	for (let sentence = 0; sentence < 10; sentence++) {
 		await quiet(1);
@@ -210,13 +212,13 @@ it("can't take back what was sent when the reader ends it", async () => {
 });
 
 it("stops the reading when the reader ends it, and reads no more", async () => {
-	mode.answer({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
 	await quiet(1);
 	assert.equal(mode.shown.live, "speaking");
 	const before = spoken.length;
 	mode.drop();
 	await quiet(5);
-	mode.answer({ id: 2, partial: undefined, done: "One more.", busy: false });
+	tells({ id: 2, partial: undefined, done: "One more.", busy: false });
 	await quiet(5);
 	assert.deepEqual([stopped, spoken.length], [1, before]);
 });
@@ -254,13 +256,13 @@ it("takes Hex's text only within that second", async () => {
 });
 
 it("reads the answer sentence by sentence while it is still being written, once", async () => {
-	mode.answer({ id: 1, partial: "The build is gre", done: undefined, busy: true });
+	tells({ id: 1, partial: "The build is gre", done: undefined, busy: true });
 	await quiet(2);
 	assert.deepEqual([spoken, mode.shown.live], [[], "thinking"]);
-	mode.answer({ id: 1, partial: "The build is green. Two jobs", done: undefined, busy: true });
+	tells({ id: 1, partial: "The build is green. Two jobs", done: undefined, busy: true });
 	await quiet(1);
 	assert.deepEqual([spoken, mode.shown.live], [["The build is green."], "speaking"]);
-	mode.answer({ id: 2, partial: undefined, done: "The build is green. Two jobs run.", busy: false });
+	tells({ id: 2, partial: undefined, done: "The build is green. Two jobs run.", busy: false });
 	await quiet(1);
 	playedOut!();
 	await quiet(2);
@@ -272,16 +274,16 @@ it("reads the answer sentence by sentence while it is still being written, once"
 
 it("reads the sentence before a tool call while the tool runs, once", async () => {
 	const look = "I look at the build.";
-	mode.answer({ id: 0, partial: look, done: undefined, busy: true });
+	tells({ id: 0, partial: look, done: undefined, busy: true });
 	await quiet(1);
 	assert.deepEqual(spoken, [], "it could go on");
-	mode.answer({ id: 0, partial: look, closed: true, done: undefined, busy: true });
+	tells({ id: 0, partial: look, closed: true, done: undefined, busy: true });
 	await quiet(1);
 	assert.deepEqual([spoken, mode.shown.live], [[look], "speaking"]);
-	mode.answer({ id: 1, partial: undefined, done: look, busy: true });
+	tells({ id: 1, partial: undefined, done: look, busy: true });
 	playedOut?.();
 	await quiet(5);
-	mode.answer({ id: 1, partial: "It is green. Two", done: look, busy: true });
+	tells({ id: 1, partial: "It is green. Two", done: look, busy: true });
 	await quiet(5);
 	assert.deepEqual(spoken, [look, "It is green."]);
 });
@@ -297,7 +299,7 @@ it("has to show anew that it doesn't hear itself when headphones come or go", as
 });
 
 it("doesn't listen while it reads as long as nothing shows that the echo is removed", async () => {
-	mode.answer({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
 	await quiet(1);
 	assert.equal(mode.shown.over, false);
 	heardBy = [];
@@ -320,7 +322,7 @@ it("lets him talk over it once a whole reading left the microphone quiet, and go
 	assert.equal(mode.shown.over, false, "it heard itself");
 	await readOut(ANSWER, 0.0015);
 	assert.equal(mode.shown.over, true);
-	mode.answer({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
 	await quiet(10);
 	heardBy = [];
 	const before = stopped;
@@ -339,7 +341,7 @@ it("lets him talk over it after two seconds read into a quiet microphone, also w
 	const reads = async (count: number) => {
 		mode = make();
 		await quiet(10);
-		mode.answer({ id: 1, partial: "The build is green. Two jobs", done: undefined, busy: true });
+		tells({ id: 1, partial: "The build is green. Two jobs", done: undefined, busy: true });
 		await quiet(1);
 		await quiet(count);
 		playedOut!();
@@ -362,7 +364,7 @@ it("never sends its own voice: what matches is dropped, what is in doubt stays i
 	await quiet(10);
 	await readOut(ANSWER, 0.0015);
 	assert.equal(mode.shown.over, true);
-	mode.answer({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
 	await quiet(1);
 	await echo();
 	hears("the build is green");
@@ -373,7 +375,7 @@ it("never sends its own voice: what matches is dropped, what is in doubt stays i
 	mode = make();
 	await quiet(10);
 	await readOut(ANSWER, 0.0015);
-	mode.answer({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
 	await quiet(1);
 	await loud(10);
 	hears("build is green stop please now go away");
@@ -385,7 +387,7 @@ it("never sends its own voice: what matches is dropped, what is in doubt stays i
 it("takes misheard words for its own when the microphone follows what is played", async () => {
 	await quiet(10);
 	await readOut(ANSWER, 0.0015);
-	mode.answer({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
 	await quiet(1);
 	await echo();
 	hears("zoo and high high and high");
@@ -399,10 +401,10 @@ it("takes misheard words for its own when the microphone follows what is played"
 
 it("doesn't begin to read into his words", async () => {
 	await says("Check the");
-	mode.answer({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
 	await loud(3);
 	assert.equal(playedOut, undefined);
-	mode.answer({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
 	await quiet(PAUSE + CANCEL + 2);
 	assert.deepEqual(sent, ["Check the"]);
 	assert.notEqual(playedOut, undefined);
@@ -410,10 +412,10 @@ it("doesn't begin to read into his words", async () => {
 
 it("ends by itself after a long silence, but not while an answer is written or read", async () => {
 	const long = SILENCE_MS / PIECE_MS;
-	mode.answer({ id: 1, partial: "The", done: undefined, busy: true });
+	tells({ id: 1, partial: "The", done: undefined, busy: true });
 	await quiet(long + 5);
 	assert.deepEqual(ended, []);
-	mode.answer({ id: 1, partial: undefined, done: undefined, busy: false });
+	tells({ id: 1, partial: undefined, done: undefined, busy: false });
 	await quiet(long);
 	assert.deepEqual(ended, ["silence"]);
 });
@@ -446,11 +448,11 @@ it("doesn't take late news of a turn that is over for new words", async () => {
 });
 
 it("doesn't read an answer that was there before it started", async () => {
-	mode = make({}, { id: 7, partial: undefined, done: ANSWER, busy: false });
-	mode.answer({ id: 7, partial: undefined, done: ANSWER, busy: false });
+	mode = make({}, { id: 7, partial: undefined, done: ANSWER, busy: false, newest: 7 });
+	tells({ id: 7, partial: undefined, done: ANSWER, busy: false });
 	await quiet(3);
 	assert.deepEqual(spoken, []);
-	mode.answer({ id: 9, partial: undefined, done: "Yes.", busy: false });
+	tells({ id: 9, partial: undefined, done: "Yes.", busy: false });
 	await quiet(3);
 	assert.deepEqual(spoken, ["Yes."]);
 });
@@ -459,7 +461,7 @@ it("keeps what he says in the answer's own words, where nothing came back of wha
 	await quiet(10);
 	await readOut(ANSWER, 0.0015);
 	assert.equal(mode.shown.over, true);
-	mode.answer({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: ++answers, partial: undefined, done: ANSWER, busy: false });
 	await quiet(1);
 	await loud(10);
 	hears("the build is green");
@@ -470,7 +472,7 @@ it("keeps what he says in the answer's own words, where nothing came back of wha
 it("hears him while the first sentence is still being made, and then doesn't read it", async () => {
 	isSlow = true;
 	await quiet(5);
-	mode.answer({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
 	await quiet(1);
 	assert.deepEqual([spoken.length, mode.shown.live, mode.shown.over], [1, "thinking", false]);
 	heardBy = [];
@@ -487,12 +489,12 @@ it("hears him while the first sentence is still being made, and then doesn't rea
 
 it("stops the making once his words come, and reads after a mere noise", async () => {
 	isSlow = true;
-	mode.answer({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
 	await quiet(1);
 	hears("Stop");
 	assert.equal(stopped, 1, "its program ends");
 	mode = make();
-	mode.answer({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
 	await loud(1);
 	await quiet(1);
 	await loud(1);
@@ -511,14 +513,14 @@ it("stops reading at a typed message, not at his own, and reads the answer to it
 	await says("And the shop");
 	await quiet(PAUSE + CANCEL);
 	assert.equal(sent.length, 2);
-	mode.answer({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1" });
+	tells({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1" });
 	await quiet(1);
-	mode.answer({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1 3 4" });
+	tells({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1 3 4" });
 	assert.deepEqual([stopped, mode.shown.live], [0, "speaking"]);
-	mode.answer({ id: 5, partial: undefined, done: "Nobody hears this.", busy: false, asked: "1 3 4 6" });
+	tells({ id: 5, partial: undefined, done: "Nobody hears this.", busy: false, asked: "1 3 4 6" });
 	await quiet(5);
 	assert.deepEqual([stopped, playedOut], [1, undefined]);
-	mode.answer({ id: 7, partial: undefined, done: "It is typed.", busy: false, asked: "1 3 4 6" });
+	tells({ id: 7, partial: undefined, done: "It is typed.", busy: false, asked: "1 3 4 6" });
 	await quiet(5);
 	assert.equal(spoken.at(-1), "It is typed.");
 	assert.ok(!spoken.includes("Nobody hears this."));
@@ -532,10 +534,10 @@ it("stops reading at a typed message also after one of his own never showed", as
 		await quiet(PAUSE + CANCEL);
 		// Refused, it isn't waited for at all.
 		if (!fails) await quiet(SHOWS_MS / PIECE_MS);
-		mode.answer({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1" });
+		tells({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1" });
 		await quiet(1);
 		assert.deepEqual([stopped, mode.shown.live], [0, "speaking"]);
-		mode.answer({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1 3" });
+		tells({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1 3" });
 		assert.equal(stopped, 1);
 	}
 });
@@ -543,13 +545,13 @@ it("stops reading at a typed message also after one of his own never showed", as
 it("looks each sentence up by its own answer when a report comes, while it is written and as it is finished", async () => {
 	const [asked, one, two, three] = ["1", "Two jobs run.", "The other one waits.", "Nothing is red."];
 	mode = make({}, { ...NEW, asked });
-	mode.answer({ id: 0, partial: `${one} The`, done: undefined, busy: true, newest: 1, asked });
+	tells({ id: 0, partial: `${one} The`, done: undefined, busy: true, newest: 1, asked });
 	await quiet(1);
-	mode.answer({ id: 0, partial: `${one} ${two} No`, done: undefined, busy: true, newest: 2, asked });
-	mode.answer({ id: 3, partial: undefined, done: `${one} ${two} ${three}`, busy: true, newest: 4, asked });
+	tells({ id: 0, partial: `${one} ${two} No`, done: undefined, busy: true, newest: 2, asked });
+	tells({ id: 3, partial: undefined, done: `${one} ${two} ${three}`, busy: true, newest: 4, asked });
 	// The page may show the finished answer once more as one being written.
-	mode.answer({ id: 3, partial: `${one} ${two}`, done: `${one} ${two} ${three}`, busy: true, newest: 4, asked });
-	mode.answer({
+	tells({ id: 3, partial: `${one} ${two}`, done: `${one} ${two} ${three}`, busy: true, newest: 4, asked });
+	tells({
 		id: 3,
 		partial: "The report is in. It",
 		done: `${one} ${two} ${three}`,
@@ -568,10 +570,10 @@ it("looks each sentence up by its own answer when a report comes, while it is wr
 
 it("looks what is written after a typed message up by that message", async () => {
 	mode = make({}, { ...NEW, asked: "1" });
-	mode.answer({ id: 0, partial: "Two jobs run. The", done: undefined, busy: true, newest: 1, asked: "1" });
+	tells({ id: 0, partial: "Two jobs run. The", done: undefined, busy: true, newest: 1, asked: "1" });
 	await quiet(1);
 	const partial = "Two jobs run. The other one waits. No";
-	mode.answer({ id: 0, partial, done: undefined, busy: true, newest: 5, asked: "1 5" });
+	tells({ id: 0, partial, done: undefined, busy: true, newest: 5, asked: "1 5" });
 	await quiet(5);
 	assert.deepEqual([stopped, entries], [1, [1, 5]]);
 });

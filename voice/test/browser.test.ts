@@ -22,7 +22,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	DESKTOP,
 	ids,
@@ -36,6 +36,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SettingsKind } from "../../contract.ts";
+import { ready } from "../live-text.ts";
 import { FOUND_KEEP_MS } from "../speech.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
@@ -53,6 +54,9 @@ const skip =
 			: "needs PI_ROAM_BROWSER_TESTS=1, CHROMIUM, CHROMIUM_BIN=voice/test/chromium.sh, BOTS_OLD and BOTS_NEW";
 const DEADLINE_MS = 20_000;
 const ANSWER = "Everything there is green. Nothing else needs you today.";
+/** Written for about seven seconds, and read for more than twice as long. */
+const LONG =
+	"Two jobs are running on the build machine now. The third one still waits for its turn there. Nothing in the shop is red since this morning. I will tell you when all of them are done. The tests of the first one have passed already. The second one needs a few more minutes.";
 const SIZES = [
 	["1280", DESKTOP],
 	["380", { ...PHONE, width: 380 }],
@@ -64,9 +68,10 @@ Object.assign(globalThis, { voiceMachine: machine });
 /** A room in place of the microphone: `speak()` is he. Chord's errors are logged as text, whole. */
 const ROOM = `const { error } = console;
 	console.error = (...all) => error(...all.map((one) => { try { return one?.kind ? JSON.stringify(one) : one; } catch { return one; } }));
-	const connect = AudioNode.prototype.connect; let room; globalThis.asked = 0;
+	const connect = AudioNode.prototype.connect; let room; globalThis.asked = 0; globalThis.sounds = 0;
 	AudioNode.prototype.connect = function (to, ...more) {
 		if (to instanceof AudioDestinationNode && this instanceof AnalyserNode) room = this.context.createMediaStreamDestination();
+		if (to instanceof AnalyserNode && this instanceof AudioBufferSourceNode) sounds++;
 		return connect.call(this, to, ...more);
 	};
 	MediaDevices.prototype.getUserMedia = async () => { asked++; return room.stream; };
@@ -83,7 +88,7 @@ const FIELD = "[data-composer-field] [contenteditable=true]";
 let p: OpenedPage;
 let folder: string;
 let pi: WorkspaceId;
-let sessions: { notes: SessionId; ideas: SessionId };
+let sessions: { notes: SessionId; ideas: SessionId; jobs: SessionId };
 let settingsPath: string;
 let said: string;
 const asServer = <A>(act: (ctx: Call) => Promise<A>) => p.server.host.root(act, context);
@@ -185,10 +190,18 @@ before(async () => {
 			if ((error as { code?: string }).code !== "ETIMEDOUT" || tries === 5) throw error;
 		}
 	said = (await readFile(file)).toString("base64");
-	p = await openPage(
-		{ plugins: [TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP, ownServer: "it changes plugins" },
-		context,
+	// Pi's test model, writing as slowly as a real one.
+	const model = join(folder, "model");
+	await cp(TEST_MODEL_PROVIDER, model, { recursive: true });
+	await symlink(join(ROOT, "node_modules"), join(folder, "node_modules"));
+	const worker = await readFile(join(model, "worker.ts"), "utf8");
+	const fast = "fauxProvider({ provider: FAUX_PROVIDER })";
+	assert.equal(worker.split(fast).length, 2);
+	await writeFile(
+		join(model, "worker.ts"),
+		worker.replace(fast, "fauxProvider({ provider: FAUX_PROVIDER, tokensPerSecond: 9 })"),
 	);
+	p = await openPage({ plugins: [model], as: owner, viewport: DESKTOP, ownServer: "it changes plugins" }, context);
 	const voice = join(p.server.userRoot, "voice");
 	await cp(ROOT, voice, {
 		recursive: true,
@@ -210,15 +223,19 @@ before(async () => {
 	assert.deepEqual(p.server.errors, []);
 	const by = { kind: "person", person: p.as.person } as const;
 	pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
-	const script = Array.from({ length: 12 }, () => ANSWER);
-	const provider = await testModelProvider(p.server, { workspace: pi, by: p.as, script }, context);
-	const session = (name: string) =>
-		asServer(async (ctx) => {
+	const session = async (name: string, script: readonly string[]) => {
+		const provider = await testModelProvider(p.server, { workspace: pi, by: p.as, script, name }, context);
+		return asServer(async (ctx) => {
 			const input = { model: { provider, model: ids.model("faux-1"), thinking: "off" } } as const;
 			const made = { workspace: pi, name, input, by };
 			return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace);
 		});
-	sessions = { notes: await session("Notes"), ideas: await session("Ideas") };
+	};
+	sessions = {
+		notes: await session("Notes", [ANSWER]),
+		ideas: await session("Ideas", [ANSWER]),
+		jobs: await session("Jobs", [LONG, "The report is in."]),
+	};
 	const bots = (await import(join(BOTS_NEW!, "contract.ts"))).SettingsKind;
 	const thing = await settingsThing(bots);
 	await asOwner(async (ctx) => {
@@ -320,6 +337,37 @@ it(
 		quiet();
 	},
 );
+
+it("reads an answer while it is written, and to its end when a subagent's report comes", cases, async () => {
+	const { browser: b } = p;
+	const { jobs } = sessions;
+	await speaks("en");
+	await b.size(DESKTOP);
+	await open(path(jobs));
+	await press("the microphone", one(TALK));
+	await press("Start talking", named("Start talking"));
+	await live("listening");
+	assert.equal((await settingsNow()).answers, "spoken");
+	await b.evaluate(`speak("${said}")`);
+	await waitFor("the first sentence", "sounds > 0");
+	assert.equal(await answers(jobs), 0, "heard before the answer is finished");
+	while ((await answers(jobs)) === 0) await sleep(50);
+	const heard = await b.evaluate<number>("sounds");
+	const count = ready(LONG, "en", true).length;
+	assert.ok(heard < count - 2, `${heard} of ${count}: some are still to be made`);
+	await asServer(async (ctx) => {
+		const author = { kind: "subagent", conversation: ROOT_MAIN, name: "helper", outcome: "answered" } as const;
+		await (await ctx.get(SessionControl, { session: jobs })).send(
+			{ text: "I am done.", author, requestId: "report" } as never,
+			ctx,
+		);
+	});
+	while ((await answers(jobs)) === 1) await sleep(50);
+	await live("listening");
+	assert.equal(await b.evaluate("sounds"), count, "each sentence once, and not the answer to the report");
+	await press("the end", one(TALK));
+	quiet();
+});
 
 it(
 	"shows the microphone and the warning in an ordinary session, wide and on a phone, in Vietnamese",
