@@ -1,0 +1,75 @@
+// A stand-in for VieNeu: a shell script that answers like it, and what it was given. Nothing is fetched and nothing sounds.
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { caseServer } from "@earendil-works/pi-roam/v1/testing";
+import { VERSION } from "../files.ts";
+
+/** `mode` beside it, if there: `fail` or `slow`. */
+export const PROGRAM = `#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = voices ]; then cat "$here/assets/voices_v3_turbo.json"; exit; fi
+mode=$(cat "$here/mode" 2>/dev/null)
+if [ "$mode" = fail ]; then echo "some/path" >&2; exit 1; fi
+if [ "$mode" = slow ]; then exec sleep 60; fi
+echo "$*" > "$here/args"
+env > "$here/env"
+while [ $# -gt 0 ]; do
+	case "$1" in -f) text=$2 ;; -o) sound=$2 ;; esac
+	shift
+done
+cat "$text" > "$here/text"
+cp "$here/assets/sound.wav" "$sound"
+`;
+export const SPEAKERS = JSON.stringify({
+	presets: [
+		{ id: "mai_anh", name: "Mai Anh", gender: "female", region: "Bắc", is_default: false },
+		{ id: "hai_dang", name: "Hải Đăng", gender: "male", region: "Bắc", is_default: true },
+		{ id: "ngoc_tran", name: "Ngọc Trân", gender: "female", region: "Trung", is_default: false },
+	],
+	custom: [],
+});
+
+/** A tenth of a second of silence. */
+export function silence(): Buffer {
+	const [rate, bytes] = [8_000, 1_600];
+	const wav = Buffer.alloc(44 + bytes);
+	wav.write("RIFF", 0);
+	wav.writeUInt32LE(36 + bytes, 4);
+	wav.write("WAVEfmt ", 8);
+	wav.writeUInt32LE(16, 16);
+	wav.writeUInt16LE(1, 20);
+	wav.writeUInt16LE(1, 22);
+	wav.writeUInt32LE(rate, 24);
+	wav.writeUInt32LE(rate * 2, 28);
+	wav.writeUInt16LE(2, 32);
+	wav.writeUInt16LE(16, 34);
+	wav.write("data", 36);
+	wav.writeUInt32LE(bytes, 40);
+	return wav;
+}
+
+/** What the program's archive holds. */
+export async function putProgram(home: string): Promise<void> {
+	await mkdir(join(home, "assets"), { recursive: true });
+	await writeFile(join(home, "vieneu"), PROGRAM, { mode: 0o755 });
+	await writeFile(join(home, "assets/voices_v3_turbo.json"), SPEAKERS);
+	await writeFile(join(home, "assets/sound.wav"), silence());
+}
+
+/** All of it, where a server with this cache folder looks for it. Answers where. */
+export async function putVieneu(cache: string): Promise<string> {
+	const home = join(cache, "beowulf.voice-vieneu", VERSION);
+	await putProgram(home);
+	for (const name of ["models/sea_g2p.bin", "models/vieneu-tts-v3-turbo/gguf/vieneu-v3-turbo-q8_0.gguf"]) {
+		await mkdir(dirname(join(home, name)), { recursive: true });
+		await writeFile(join(home, name), "stand-in");
+	}
+	return home;
+}
+
+/** The same on a page test's server. */
+export async function putHere(): Promise<void> {
+	await putVieneu((await caseServer().host.registry(ServerRuntime, context)).value.cacheDir);
+}
