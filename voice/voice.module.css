@@ -17,6 +17,21 @@
 	-webkit-touch-callout: none;
 }
 
+/* A finger's target is an unseen area around it, 44px wide and high: more to the left, as Send is close on the right. */
+@media (pointer: coarse) {
+	.talk {
+		position: relative;
+		margin-inline-start: 16px;
+	}
+
+	.talk::after {
+		content: "";
+		position: absolute;
+		inset-block: calc((44px - 100%) / -2);
+		inset-inline: calc(100% + 4px - 44px) -4px;
+	}
+}
+
 .line,
 .time {
 	min-inline-size: 0;
