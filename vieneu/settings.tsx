@@ -54,7 +54,8 @@ function Rows({ onMoves }: { readonly onMoves: () => void }) {
 	const { t } = useMessages(messages);
 	const held = useVieneu();
 	const action = useAction(held);
-	const { overlap } = action;
+	// Apart from the presses: a press while these are still out would be dropped.
+	const { overlap, error: notLoaded } = useAction(held);
 	const isCut = useRegistry(PageConnection) !== "connected";
 	const [mine, setMine] = useState<{ readonly mayChange: boolean; readonly mb: number }>();
 	const [speakers, setSpeakers] = useState<readonly Speaker[]>([]);
@@ -78,6 +79,7 @@ function Rows({ onMoves }: { readonly onMoves: () => void }) {
 	// Without a connection the page wouldn't hear of a talk.
 	const isOff = talking || isCut;
 	const isReady = state === "ready";
+	const error = action.error ?? (isReady ? notLoaded : undefined);
 	const speaker = held.data.speaker || speakers.find(({ first }) => first)?.id;
 	const pick = (value: string) => void action.run((ctx) => held.plain.choose({ on: value === "vieneu" }, ctx));
 	return (
@@ -149,7 +151,7 @@ function Rows({ onMoves }: { readonly onMoves: () => void }) {
 					/>
 				</RowList>
 			) : null}
-			{action.error === undefined ? null : <ErrorLine text={action.error} />}
+			{error === undefined ? null : <ErrorLine text={error} />}
 		</>
 	);
 }

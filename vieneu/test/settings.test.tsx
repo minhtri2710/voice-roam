@@ -61,6 +61,20 @@ it("chooses voice and speaker, says nothing of Linh in Talk live, and makes a sa
 	);
 });
 
+it("takes a choice while the list of speakers is still to come", async () => {
+	const on = await componentPage({ as: "owner" });
+	await putHere();
+	const list = on.calls.hold(VieneuVoice, "speakers");
+	on.render(<VieneuRows />);
+	await on.user.click(await on.screen.findByRole("button", { name: /^Vietnamese voice/ }));
+	await list.made;
+	await on.user.click(await on.screen.findByText("VieNeu", { exact: true }));
+	await on.screen.findByRole("button", { name: /^Vietnamese voice.*VieNeu/ });
+	assert.equal(on.calls.log.filter(({ method }) => method === "choose").length, 1);
+	list.release();
+	await on.screen.findByRole("button", { name: /^Speaker/ });
+});
+
 it("takes no press on any of its rows just after one that moves them", async () => {
 	const on = await componentPage({ as: "owner" });
 	await putHere();
