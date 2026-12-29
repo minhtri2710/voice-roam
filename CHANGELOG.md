@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 - Added: voice settings by place, all off at first.
-- Added: speech on the server, copied from the plugin Bots. Nothing on the page uses it yet.
+- Added: speech on the server, copied from the plugin Bots. Dictating and talking live need the right to send in the session.
+- Added: a microphone in the message box of every session, and the settings page. Not opened in a browser yet.
+- Added: only answers to what the reader spoke are read aloud, unless the settings say every answer.
+- Added: Talk live warns once in each session that it sends by itself.
+- Added: Voice does no speech beside Bots before it has taken over, and none beside a Bots that can't step aside.
 - Added: an Admin of this Pi can have the voice settings of Bots copied. If one place fails, Voice doesn't take over and
   names it.
