@@ -17,7 +17,7 @@ import { isOurs } from "../takeover/here.ts";
 import { type LIVE_ENDS, LiveVoice, LOST_MS } from "./live-contract.ts";
 import { LiveHelper } from "./live-helper.ts";
 import { messages } from "./messages.ts";
-import type { SaidWords } from "./said.ts";
+import type { Said, SaidWords } from "./said.ts";
 import { type Speech, VoiceError } from "./speech.ts";
 import { HearingStore } from "./store.ts";
 import { RATE, RECORDING_SECONDS, wavOf } from "./wav.ts";
@@ -57,6 +57,7 @@ export function serveLiveVoice(
 			/** This turn's sound and the last one's, for Hex: in memory only, and none unless Hex is chosen. */
 			let turn: Uint8Array[] | undefined;
 			let last: Uint8Array[] = [];
+			let saying: Said | undefined;
 			const ended = self.writable<End | null>(null);
 			let helper: LiveHelper | undefined;
 			let begun: symbol | undefined;
@@ -191,21 +192,21 @@ export function serveLiveVoice(
 					if (turn !== undefined) [last, turn] = [turn, []];
 					const closed = await closing;
 					await allowed();
-					said.add(key, session, closed.text);
+					saying = said.add(key, session, closed.text);
 					return closed;
 				},
 				hex: (_args, ctx) =>
 					runtime.value.host.root(async (root) => {
 						await allowed();
 						const { language } = await voiceOf(root);
-						const pieces = last;
+						const [pieces, one] = [last, saying];
 						last = [];
 						if (pieces.length === 0 || !(await hearing.hex({}, root))) return null;
 						const text = await speechIn(runtime.value.cacheDir)
 							.transcribeByHex(language, recordingOf(pieces), ctx.abortSignal)
 							.catch(() => undefined);
 						await allowed();
-						if (text !== undefined) said.add(key, session, text);
+						if (text !== undefined) said.heardAs(one, text);
 						return text ?? null;
 					}, ctx),
 				say: async ({ text }, ctx) => {

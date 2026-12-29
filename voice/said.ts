@@ -21,7 +21,13 @@ const PAGE = 100;
 /** So far back the message is looked for that an answer followed. */
 const PAGES = 20;
 
-type Said = { readonly key: CallerKey; readonly session: SessionId; readonly at: number; words: readonly string[] } & {
+export type Said = {
+	readonly key: CallerKey;
+	readonly session: SessionId;
+	/** When it was said; later, up to when the messages after it were looked through. */
+	at: number;
+	/** The words as macOS heard them, and as Hex did. */
+	texts: (readonly string[])[];
 	/** The message it was found in. */
 	message?: number;
 };
@@ -40,29 +46,44 @@ type Entry = {
 export class SaidWords {
 	#all: Said[] = [];
 
-	add(key: CallerKey, session: SessionId, text: string): void {
+	add(key: CallerKey, session: SessionId, text: string): Said | undefined {
 		const words = wordsOf(text);
-		if (words.length > 0) this.#all = [...this.#all.slice(1 - KEPT), { key, session, at: Date.now(), words }];
+		if (words.length === 0) return undefined;
+		const one: Said = { key, session, at: Date.now(), texts: [words] };
+		this.#all = [...this.#all.slice(1 - KEPT), one];
+		return one;
+	}
+
+	/** The same, heard once more: either text may be the one that is sent. */
+	heardAs(one: Said | undefined, text: string): void {
+		const words = wordsOf(text);
+		if (one !== undefined && one.message === undefined && words.length > 0) one.texts.push(words);
 	}
 
 	/** Whether the person spoke this message of theirs. What was said counts for one message. */
 	isIn(key: CallerKey, session: SessionId, { id, at, text }: Message): boolean {
 		const mine = this.#all.filter((one) => one.key === key && one.session === session);
 		if (mine.some(({ message }) => message === id)) return true;
-		const written = new Set(wordsOf(text));
-		const found = mine.filter(
-			({ message, at: said, words }) =>
-				message === undefined &&
-				said <= at &&
-				words.filter((word) => written.has(word)).length / words.length >= SHARE,
-		);
-		for (const one of found) [one.message, one.words] = [id, []];
-		return found.length > 0;
+		// Each word of the message counts for one saying: turns that waited for a busy agent come together.
+		let written = wordsOf(text);
+		let isFound = false;
+		for (const one of mine) {
+			if (one.message !== undefined || one.at > at) continue;
+			for (const words of one.texts) {
+				const left = [...written];
+				for (const word of words) if (left.includes(word)) left.splice(left.indexOf(word), 1);
+				if ((written.length - left.length) / words.length < SHARE) continue;
+				[one.message, one.texts, written, isFound] = [id, [], left, true];
+				break;
+			}
+		}
+		return isFound;
 	}
 
 	/**
 	 * Whether the person spoke the message that the answer of `answeredAt` followed; without a time, the newest message.
-	 * Reports of subagents and other plugins' news are messages too.
+	 * Reports of subagents and other plugins' news are messages too. The person's messages before it come first: one of
+	 * them may have used up what was said, though nobody asked for its answer.
 	 */
 	async isAnswered(
 		key: CallerKey,
@@ -71,23 +92,31 @@ export class SaidWords {
 		answeredAt: number | undefined,
 		root: Call,
 	): Promise<boolean> {
-		const message = await messageBefore(session, answeredAt, root);
-		return message?.person === person && this.isIn(key, session, message);
+		const open = this.#all.filter((one) => one.key === key && one.session === session && one.message === undefined);
+		const since = open[0]?.at ?? Number.POSITIVE_INFINITY;
+		const messages = await messagesBefore(session, answeredAt, since, root);
+		let isSpoken = false;
+		for (const one of messages.toReversed()) isSpoken = one.person === person && this.isIn(key, session, one);
+		for (const one of open) one.at = Math.max(one.at, messages[0]?.at ?? 0);
+		return isSpoken;
 	}
 }
 
-async function messageBefore(
+/** The message the answer followed, then those before it as far back as `since`. */
+async function messagesBefore(
 	session: SessionId,
 	answeredAt: number | undefined,
+	since: number,
 	root: Call,
-): Promise<Message | undefined> {
+): Promise<Message[]> {
+	const messages: Message[] = [];
 	const { activity } = await root.get(Workspace, { workspace: session as unknown as WorkspaceId });
 	// A followed member: it has a value only while it is watched.
 	const facts = activity && (await until(activity, () => true, root));
 	const summary = facts?.summary as SessionSummary | null | undefined;
 	const conversation: ConversationKey = summary?.main ?? ROOT_MAIN;
 	const held = withTicks(await root.get(AgentConversation, { session, conversation }), "read");
-	if (held === undefined) return undefined;
+	if (held === undefined) return messages;
 	let isPast = answeredAt === undefined;
 	let maxEntry: number | undefined;
 	for (let page = 0; page < PAGES; page++) {
@@ -102,17 +131,19 @@ async function messageBefore(
 			}
 			const author = inputAuthor(entry);
 			if (author === undefined || first === undefined) continue;
+			if (messages.length > 0 && first.timestamp < since) return messages;
 			const parts = typeof first.content === "string" ? [] : saidParts(first.content, entry);
-			return {
+			messages.push({
 				id: entry.id,
 				at: first.timestamp,
 				text: parts[0]?.text ?? "",
 				person: author.kind === "person" ? author.person : undefined,
-			};
+			});
 		}
+		if (messages.length > 0 && since === Number.POSITIVE_INFINITY) return messages;
 		const oldest = read[0]?.id;
-		if (!more || oldest === undefined || oldest <= 1) return undefined;
+		if (!more || oldest === undefined || oldest <= 1) return messages;
 		maxEntry = oldest - 1;
 	}
-	return undefined;
+	return messages;
 }

@@ -51,7 +51,7 @@ before(async () => {
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	const script = Array.from({ length: 12 }, (_none, at) => `Answer number ${at}.`);
+	const script = Array.from({ length: 16 }, (_none, at) => `Answer number ${at}.`);
 	const provider = await testModelProvider(t, { workspace: pi, by: owner, script }, context);
 	session = await t.host.root(async (ctx) => {
 		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
@@ -149,6 +149,10 @@ it("reads the answer to what the reader dictated, also corrected, and nobody els
 	assert.equal(await isRead(owner, spoken), true, "asked again");
 	assert.equal(await isRead(other, spoken), false, "she didn't say it");
 	assert.equal(await isRead(owner, await answerTo(owner, text)), false, "typed again, it was said once");
+
+	await dictate(owner, audio);
+	await answerTo(owner, text);
+	assert.equal(await isRead(owner, await answerTo(owner, text)), false, "the first used it up, though nobody asked");
 
 	await dictate(owner, audio);
 	assert.equal(await isRead(owner, await answerTo(owner, "Quillon, check the build of the big shop, today")), true);
