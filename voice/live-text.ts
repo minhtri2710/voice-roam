@@ -14,7 +14,7 @@ export function ready(answer: string, language: Language, done: boolean): string
 	return done ? sentences : sentences.slice(0, -1);
 }
 
-const wordsOf = (text: string): readonly string[] =>
+export const wordsOf = (text: string): readonly string[] =>
 	text
 		.normalize("NFC")
 		.toLowerCase()

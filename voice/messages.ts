@@ -47,6 +47,7 @@ const en = {
 	downloadLine: "macOS gets the model from Apple and keeps it for the whole Mac.",
 	askAdmin: "An Admin of this Pi can download it here.",
 	voiceOff: "Voice is off in the settings.",
+	mayNotSend: "Talking needs the right to send in this session.",
 	busy: "Too much is being transcribed or spoken right now. Try again in a moment.",
 	badRecording: "This isn't a recording from this page, or it is too long.",
 	notWritten: "The recording couldn't be turned into text.",

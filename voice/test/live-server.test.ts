@@ -115,7 +115,7 @@ it("does nothing while voice is off, and nothing for who can't read the session"
 		await assert.rejects(live.begin({ names: [] }, ctx), /voice is off/);
 		await assert.rejects(live.hear({ audio: new Uint8Array(PIECE) }, ctx), /over/);
 	});
-	await set({ listen: true, speak: true, language: "en" });
+	await set({ listen: true, speak: true, language: "en", answers: "every" });
 	await asPerson(owner, async (ctx) => {
 		const live = await ctx.get(LiveVoice, { session, tab: "one" });
 		assert.equal(await live.can({}, ctx), process.platform === "darwin");
@@ -130,7 +130,7 @@ it("does nothing while voice is off, and nothing for who can't read the session"
 });
 
 it("tells the words while they come, closes turn after turn, expects names and speaks", MAC, async () => {
-	await set({ listen: true, speak: true, language: "en" });
+	await set({ listen: true, speak: true, language: "en", answers: "every" });
 	const turns = [
 		await speech("Samantha", "Is Quillon done with Zephyrine?"),
 		await speech("Samantha", "Please check the build of the shop."),
@@ -170,7 +170,7 @@ it("tells the words while they come, closes turn after turn, expects names and s
 });
 
 it("runs one helper for a person: another start takes it over and says so", MAC, async () => {
-	await set({ listen: true, speak: true, language: "en" });
+	await set({ listen: true, speak: true, language: "en", answers: "every" });
 	await asPerson(owner, async (ctx) => {
 		const [one, two] = [
 			await ctx.get(LiveVoice, { session, tab: "one" }),
@@ -207,7 +207,7 @@ it(
 			["no role", () => role("none")],
 		];
 		for (const [why, happens] of reasons) {
-			await set({ listen: true, speak: true, language: "en" });
+			await set({ listen: true, speak: true, language: "en", answers: "every" });
 			if (why === "no role")
 				await asPerson(owner, async (ctx) => {
 					const share = withTicks(await ctx.get(Workspace, { workspace: session as never }), "share")!;
@@ -230,7 +230,7 @@ it(
 				assert.deepEqual(live.words.value, told, why);
 			});
 		}
-		await set({ listen: true, speak: true, language: "en" });
+		await set({ listen: true, speak: true, language: "en", answers: "every" });
 	},
 );
 
@@ -248,7 +248,7 @@ it("drops what was said but not yet told when it is turned off", MAC, async () =
 });
 
 it("ends one that is ended in the same moment as it begins", MAC, async () => {
-	await set({ listen: true, speak: true, language: "en" });
+	await set({ listen: true, speak: true, language: "en", answers: "every" });
 	await asPerson(owner, async (ctx) => {
 		const live = await ctx.get(LiveVoice, { session, tab: "short" });
 		const begins = live.begin({ names: [] }, ctx);
@@ -261,7 +261,7 @@ it("ends one that is ended in the same moment as it begins", MAC, async () => {
 });
 
 it("leaves the words it told when another page takes over, and begins again without them", MAC, async () => {
-	await set({ listen: true, speak: true, language: "en" });
+	await set({ listen: true, speak: true, language: "en", answers: "every" });
 	const sound = await speech("Samantha", "Please check the build of the shop.");
 	await asPerson(owner, async (ctx) => {
 		const live = await ctx.get(LiveVoice, { session, tab: "kept" });
@@ -285,7 +285,7 @@ it("leaves the words it told when another page takes over, and begins again with
 });
 
 it("leaves none when the page lets go of it, goes quiet, or the helper crashes", MAC, async (test) => {
-	await set({ listen: true, speak: true, language: "en" });
+	await set({ listen: true, speak: true, language: "en", answers: "every" });
 	await asPerson(owner, async (ctx) => {
 		await (await ctx.get(LiveVoice, { session, tab: "gone" })).begin({ names: [] }, ctx);
 		assert.equal(helpers().length, 1);

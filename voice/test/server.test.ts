@@ -156,7 +156,7 @@ it("says what this machine can do, by its own helper", async () => {
 });
 
 it("speaks the newest finished answer once, and nothing where it is only code", MAC, async () => {
-	await set({ speak: true, language: "en" });
+	await set({ speak: true, language: "en", answers: "every" });
 	const first = await answer("How is the build?");
 	await voice(async (one, ctx) => {
 		const sound = await one.speak({ session, after: (first - 1) as EpochMs }, ctx);
@@ -173,7 +173,7 @@ it(
 	"gives a person's other pages nothing to read while they talk live, also what was being made then",
 	MAC,
 	async () => {
-		await set({ listen: true, speak: true, language: "en" });
+		await set({ listen: true, speak: true, language: "en", answers: "every" });
 		const at = await answer("What runs?");
 		const other = await person(t, { name: "Uma", in: [session as never], role: "viewer" }, context);
 		const after = (at - 1) as EpochMs;

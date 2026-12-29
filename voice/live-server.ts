@@ -16,6 +16,7 @@ import { settingsAt } from "../src/places.ts";
 import { type LIVE_ENDS, LiveVoice, LOST_MS } from "./live-contract.ts";
 import { LiveHelper } from "./live-helper.ts";
 import { messages } from "./messages.ts";
+import type { SaidWords } from "./said.ts";
 import { type Speech, VoiceError } from "./speech.ts";
 import { HearingStore } from "./store.ts";
 import { RATE, RECORDING_SECONDS, wavOf } from "./wav.ts";
@@ -37,6 +38,7 @@ const isOver = () => invalid("args", "voice: the live mode is over", { message: 
 export function serveLiveVoice(
 	host: FacetHost<PiRoamPrincipal>,
 	speechIn: (cache: string) => Speech,
+	said: SaidWords,
 ): (key: string) => boolean {
 	/** Ends the mode a person has on now, by who they are. */
 	const running = new Map<string, () => void>();
@@ -187,6 +189,7 @@ export function serveLiveVoice(
 					if (turn !== undefined) [last, turn] = [turn, []];
 					const closed = await closing;
 					await allowed();
+					said.add(key, session, closed.text);
 					return closed;
 				},
 				hex: (_args, ctx) =>
@@ -200,11 +203,17 @@ export function serveLiveVoice(
 							.transcribeByHex(language, recordingOf(pieces), ctx.abortSignal)
 							.catch(() => undefined);
 						await allowed();
+						if (text !== undefined) said.add(key, session, text);
 						return text ?? null;
 					}, ctx),
-				say: async ({ text }) => {
+				say: async ({ text }, ctx) => {
 					await allowed();
-					return now().say(text);
+					const caller = callerOfPrincipal(principal);
+					const isTheirs = await runtime.value.host.root(async (root) => {
+						if ((await voiceOf(root)).answers === "every") return true;
+						return caller.kind === "person" && said.isAnswered(key, caller.person, session, undefined, root);
+					}, ctx);
+					return isTheirs ? now().say(text) : null;
 				},
 				quiet: async () => {
 					now().quiet();

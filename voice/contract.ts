@@ -41,6 +41,8 @@ export const VoiceState = obj({
 	speak: oneOf(...VOICE_STATES),
 	/** What went wrong, in the machine's words. */
 	detail: str(),
+	/** The reader may send in the session: without that right they neither dictate nor talk live. */
+	maySend: bool(),
 	/** The reader may get the model. */
 	canDownload: bool(),
 	/** Hex is asked first. */
@@ -49,7 +51,8 @@ export const VoiceState = obj({
 export type VoiceState = Static<typeof VoiceState>;
 
 /**
- * For people only, each call about a session whose conversation they may read: the settings nearest to it hold, but for
+ * For people only, each call about a session whose conversation they may read, and `transcribe` where they may send: the
+ * settings nearest to it hold, but for
  * Hex, a program on the machine, which is chosen for the whole Pi. No method sends, approves or answers anything: a
  * transcript is an answer to its caller.
  */
@@ -67,7 +70,10 @@ export const Voice = voicePlugin.remote("voice", {
 			obj({ session: SessionId, audio: bytes({ max: RECORDING_BYTES }) }),
 			obj({ text: str(), hexFailed: bool() }),
 		),
-		/** The newest finished answer after a time, spoken; null when there is none, or nothing in it to speak. */
+		/**
+		 * The newest finished answer after a time, spoken; null when there is none, nothing in it to speak, or it answers
+		 * something the caller didn't speak and the settings don't say every answer.
+		 */
 		speak: method(obj({ session: SessionId, after: EpochMs }), union([bytes(), nul()])),
 		/** Starts getting macOS's speech model for the language: for Admins of this Pi. `check` says how it goes. */
 		download: method(obj({ session: SessionId })),

@@ -53,7 +53,10 @@ export const LiveVoice = voicePlugin.remote("live-voice", {
 		close: method(obj({}), obj({ turn: int({ min: 0 }), text: str() })),
 		/** What Hex hears in the turn closed last; null when it isn't chosen or can't. */
 		hex: method(obj({}), union([str(), nul()])),
-		/** A sentence as sound (a WAV); null once `quiet` stopped it. */
+		/**
+		 * A sentence as sound (a WAV); null once `quiet` stopped it, and after a message the caller didn't speak unless the
+		 * settings say every answer.
+		 */
 		say: method(obj({ text: str({ min: 1, max: SPOKEN_MAX }) }), union([bytes(), nul()])),
 		quiet: method(),
 		end: method(),
