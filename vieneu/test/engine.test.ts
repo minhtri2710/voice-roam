@@ -181,6 +181,18 @@ it("is removed whole, and cleans up after a server that was cut off", HERE, asyn
 	assert.deepEqual(await left(), []);
 });
 
+it("goes on when a page that listens has just ended", HERE, async () => {
+	const one = vieneu();
+	let told = 0;
+	one.listen(() => {
+		throw new Error("ended");
+	});
+	one.listen(() => told++);
+	await one.fetch();
+	assert.deepEqual(one.files, { state: "ready", failure: null, left: true, progress: null });
+	assert.ok(told > 0, "the others are told");
+});
+
 it("tells the speakers of the program", HERE, async () => {
 	const speakers = await (await fetched()).speakers();
 	assert.deepEqual(speakers[1], { id: "hai_dang", name: "Hải Đăng", male: true, region: "north", first: true });
@@ -322,7 +334,7 @@ it("says when something is left after a removal, and removes it later", NO_ROOT,
 	await chmod(home(), 0o500);
 	try {
 		await one.remove();
-		assert.deepEqual([one.files.failure, one.files.left], ["left", true]);
+		assert.deepEqual(one.files, { state: "absent", failure: "left", left: true, progress: null });
 	} finally {
 		await chmod(home(), 0o700);
 	}
