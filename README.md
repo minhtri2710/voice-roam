@@ -1,7 +1,37 @@
 # Voice
 
-Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It is being moved out of the plugin Bots and is
-**not finished.** The page was tried in a headless Chromium with a stand-in for the microphone, not by hand.
+Speech for every session of [Pi Roam](https://pi.dev): talk instead of typing, talk live with the agent, and hear its answers
+read aloud, in English or Vietnamese. Speech is turned into text, and answers into speech, on the machine Pi runs on. The text
+goes to the session's model provider, like a typed message. This is a first version; see [Not tried](#not-tried).
+
+## Install
+
+It needs Pi Roam 1.11 or later, and a Mac with macOS 26 and Apple's Command Line Tools to hear you; see [Systems](#systems).
+As an owner of the Pi, open Plugins, press "Add plugin", enter this address as the source, press "Look up", then "Install":
+
+```
+https://github.com/minhtri2710/voice-roam
+```
+
+Like every plugin, it runs on the machine Pi runs on, with access to all of this Pi's data.
+
+## First steps
+
+1. Open Voice in the settings of Global, or of any place below it. If you use the plugin Bots, an Admin of this Pi first presses
+   "Take over from Bots" there; until then Voice does nothing.
+2. Turn on "Microphone" and "Read answers aloud", and choose the language. If something is missing, the page says what;
+   a speech model that macOS lacks can be downloaded there.
+3. Open a session and press the microphone in its message box. Read what it says, then press "Start talking".
+4. Talk. **After a pause, what you said is sent by itself,** also when it was misheard, and the agent may act on it at once.
+   Press the button again to end; what wasn't sent is dropped. A press within 0.6 seconds of the start is ignored.
+
+Browsers allow a microphone only over https, or on the machine Pi runs on.
+
+## Not tried
+
+The page was tried in a headless Chromium only, at desktop width and at 380 px with emulated touch, with a stand-in for the
+microphone. Nobody has tried it yet with a real microphone or loudspeaker, on a real phone, or in Safari. The machine Pi runs
+on was one Mac, see [Systems](#systems). So it isn't known how well the microphone keeps out the voice that reads aloud.
 
 ## What is there
 
