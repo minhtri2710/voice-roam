@@ -9,7 +9,7 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { type SyntheticEvent, useEffect, useRef, useState } from "react";
 import { type Speaker, VieneuVoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { audioOf } from "./sound.ts";
@@ -21,7 +21,34 @@ function useVieneu() {
 }
 type Held = NonNullable<ReturnType<typeof useVieneu>>;
 
+/** So long after a press that moves the rows none of them takes another: it may have come under the pointer. */
+export const STILL_MS = 800;
+
 export function VieneuRows() {
+	const until = useRef(0);
+	const guard = (event: SyntheticEvent) => {
+		if (performance.now() >= until.current) return;
+		event.preventDefault();
+		event.stopPropagation();
+	};
+	const still = () => {
+		until.current = performance.now() + STILL_MS;
+	};
+	return (
+		<div
+			onClickCapture={guard}
+			onMouseDownCapture={guard}
+			onPointerDownCapture={guard}
+			role="presentation"
+			style={{ display: "contents" }}
+		>
+			<Rows onMoves={still} />
+		</div>
+	);
+}
+
+/** `onMoves`: a press that moves the rows. */
+function Rows({ onMoves }: { readonly onMoves: () => void }) {
 	const { t } = useMessages(messages);
 	const held = useVieneu();
 	const action = useAction(held);
@@ -86,7 +113,10 @@ export function VieneuRows() {
 						<ActionRow
 							disabled={action.pending || state === "fetching"}
 							label={t(state === "fetching" ? "fetching" : "fetch")}
-							onChoose={() => void action.run((ctx) => held.plain.fetch({}, ctx))}
+							onChoose={() => {
+								onMoves();
+								void action.run((ctx) => held.plain.fetch({}, ctx));
+							}}
 						/>
 					</RowList>
 					<RowNote>{t("fetchLine", mb)}</RowNote>
@@ -104,7 +134,10 @@ export function VieneuRows() {
 						danger={isReady}
 						disabled={action.pending}
 						label={t(isReady ? "remove" : "stop")}
-						onChoose={() => void action.run((ctx) => held.plain.remove({}, ctx))}
+						onChoose={() => {
+							onMoves();
+							void action.run((ctx) => held.plain.remove({}, ctx));
+						}}
 					/>
 				</RowList>
 			) : null}

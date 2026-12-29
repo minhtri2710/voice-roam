@@ -15,7 +15,7 @@ const AT_ONCE = 2;
 const FETCH_MS = 60 * 60_000;
 const START_MS = 20_000;
 const MB = 1_000_000;
-const TEMPORARY = "tmp-";
+const TEMPORARY = "vieneu-tmp-";
 const MODEL = "models/vieneu-tts-v3-turbo/gguf/vieneu-v3-turbo-q8_0.gguf";
 const WORDS = "models/sea_g2p.bin";
 const SPEAKERS = "assets/voices_v3_turbo.json";
@@ -25,6 +25,7 @@ const REGIONS: Readonly<Record<string, Speaker["region"]>> = { Bắc: "north", T
 export type Place = { readonly platform: string; readonly parts: Parts | undefined; readonly fetch: typeof fetch };
 type Why = (typeof FAILURES)[number];
 type Run = {
+	readonly platform: string;
 	readonly folder: string;
 	readonly timeoutMs: number;
 	readonly text?: string | undefined;
@@ -48,12 +49,27 @@ const failed = (why: Why) => () => {
 const anyOf = (signals: readonly (AbortSignal | undefined)[]) =>
 	AbortSignal.any(signals.filter((one) => one !== undefined));
 
+/** All a program is told of this machine. Windows' own parts need a few names more. */
+export function envOf(platform: string, folder: string, here: NodeJS.ProcessEnv = process.env): Record<string, string> {
+	const env: Record<string, string> = { HOME: folder, PATH: "/usr/bin:/bin", TMPDIR: folder };
+	if (platform !== "win32") return env;
+	for (const name of ["SystemRoot", "USERPROFILE", "TEMP", "TMP"]) {
+		const value = here[name];
+		if (value !== undefined) env[name] = name === "TEMP" || name === "TMP" ? folder : value;
+	}
+	return env;
+}
+
 /** What it printed. Fails when it does, or is ended. */
-function run(file: string, args: readonly string[], { folder, timeoutMs, text, signals }: Run): Promise<string> {
+function run(
+	file: string,
+	args: readonly string[],
+	{ platform, folder, timeoutMs, text, signals }: Run,
+): Promise<string> {
 	const { promise, resolve, reject } = Promise.withResolvers<string>();
 	const child = spawn(file, args, {
 		cwd: folder,
-		env: { HOME: folder, PATH: "/usr/bin:/bin", TMPDIR: folder },
+		env: envOf(platform, folder),
 		stdio: ["pipe", "pipe", "ignore"],
 		windowsHide: true,
 		killSignal: "SIGKILL",
@@ -63,7 +79,8 @@ function run(file: string, args: readonly string[], { folder, timeoutMs, text, s
 	child.stdout.setEncoding("utf8").on("data", (more: string) => {
 		printed += more;
 	});
-	child.on("error", reject);
+	// Ended from here, it may still write for a moment: its folder is removed only once it is gone.
+	child.on("error", (error) => (child.pid === undefined ? reject(error) : child.once("exit", () => reject(error))));
 	child.on("close", (code) => (code === 0 ? resolve(printed) : reject(new Error(`it ended with ${code}`))));
 	// It may end before it has read all.
 	child.stdin.on("error", () => {});
@@ -179,6 +196,7 @@ export class Vieneu {
 				const voice = speaker === "" ? [] : ["-v", speaker];
 				const args = ["speak", "--model", "q8", ...voice, "-f", byPipe ? "/dev/stdin" : words, "-o", sound];
 				await run(join(this.#home, this.#program), args, {
+					platform: this.#place.platform,
 					folder,
 					timeoutMs,
 					text: byPipe ? text : undefined,
@@ -209,7 +227,12 @@ export class Vieneu {
 				this.#place.platform === "win32"
 					? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
 					: "/usr/bin/tar";
-			await run(tar, ["-xf", archive, "-C", unpacked], { folder, timeoutMs: 60_000, signals: [signal] });
+			await run(tar, ["-xf", archive, "-C", unpacked], {
+				platform: this.#place.platform,
+				folder,
+				timeoutMs: 60_000,
+				signals: [signal],
+			});
 			const inner = join(unpacked, basename(archive).replace(/\.(tar\.gz|zip)$/, ""));
 			const from = existsSync(inner) ? inner : unpacked;
 			for (const name of [this.#program, SPEAKERS]) await rename(join(from, name), join(home, name));
@@ -247,6 +270,7 @@ export class Vieneu {
 
 	async #speakersOf(home: string, folder: string): Promise<Speaker[]> {
 		const printed = await run(join(home, this.#program), ["voices", "--model", "q8", "--json"], {
+			platform: this.#place.platform,
 			folder,
 			timeoutMs: START_MS,
 			signals: [this.#live],

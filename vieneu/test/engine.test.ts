@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
-import { SPEAK_MS, Vieneu } from "../engine.ts";
+import { envOf, SPEAK_MS, Vieneu } from "../engine.ts";
 import { type Parts, partsFor, VERSION } from "../files.ts";
 import { putProgram, silence } from "./stand-in.node.ts";
 
@@ -68,12 +68,11 @@ const parts = (): Parts => ({
 	model: part("/model.gguf"),
 	words: part("/words.bin"),
 });
-const vieneu = (of: Parts | undefined = parts()) =>
-	new Vieneu({ platform: process.platform, parts: of, fetch }, folder);
+const vieneu = (platform: string = process.platform) => new Vieneu({ platform, parts: parts(), fetch }, folder);
 const home = () => join(folder, VERSION);
 const left = () => readdir(folder);
-async function fetched(): Promise<Vieneu> {
-	const one = vieneu();
+async function fetched(platform?: string): Promise<Vieneu> {
+	const one = vieneu(platform);
 	await one.fetch();
 	assert.deepEqual(one.files, { state: "ready", failure: null, progress: null });
 	// No part of the real archive, so it wasn't kept.
@@ -162,9 +161,12 @@ it("stops what is being fetched, without an error, and leaves nothing", { ...HER
 
 it("is removed whole, and cleans up after a server that was cut off", HERE, async () => {
 	const one = await fetched();
-	await mkdir(join(folder, "tmp-old"));
+	await mkdir(join(folder, "vieneu-tmp-old"));
+	await writeFile(join(folder, "vieneu-tmp-old", "answer.txt"), TEXT);
+	await writeFile(join(folder, "other"), "not ours");
 	await one.open(undefined);
-	assert.deepEqual(await left(), [VERSION]);
+	assert.deepEqual((await left()).sort(), [VERSION, "other"]);
+	await rm(join(folder, "other"));
 	await one.remove();
 	assert.equal(one.files.state, "absent");
 	assert.deepEqual(await left(), []);
@@ -196,6 +198,18 @@ it("speaks: fixed arguments without the text, only three variables, and nothing 
 	// The shell of the stand-in and macOS add their own.
 	const own = names.filter((name) => name !== "" && !/^(PWD|OLDPWD|SHLVL|_|__CF.*)$/.test(name));
 	assert.deepEqual(own.sort(), ["HOME", "PATH", "TMPDIR"]);
+	const windows = {
+		SystemRoot: "C:\\Windows",
+		USERPROFILE: "C:\\Users\\a",
+		TEMP: "C:\\t",
+		TMP: "C:\\t",
+		OTHER: "secret",
+	};
+	const always = { HOME: "own", PATH: "/usr/bin:/bin", TMPDIR: "own" };
+	for (const platform of ["darwin", "linux"]) assert.deepEqual(envOf(platform, "own", windows), always);
+	const more = { SystemRoot: windows.SystemRoot, USERPROFILE: windows.USERPROFILE, TEMP: "own", TMP: "own" };
+	assert.deepEqual(envOf("win32", "own", windows), { ...always, ...more });
+	assert.deepEqual(envOf("win32", "own", {}), always, "only what is set");
 	assert.deepEqual(await left(), [VERSION]);
 	await one.say("", TEXT);
 	assert.doesNotMatch(await read("args"), / -v /, "the program's own first choice");
@@ -231,5 +245,26 @@ it(
 		assert.ok(took > SPEAK_MS - 500 && took < SPEAK_MS + 5_000, `${took} ms`);
 		assert.deepEqual(await left(), [VERSION]);
 		assert.ok(existsSync(home()));
+	},
+);
+
+it(
+	"has the text in a file on Linux and Windows, gone after an answer, a failure and an end",
+	{ ...HERE, timeout: 20_000 },
+	async () => {
+		const one = await fetched("linux");
+		assert.deepEqual(Buffer.from((await one.say("", TEXT))!), silence());
+		assert.equal(await readFile(join(home(), "text"), "utf8"), TEXT);
+		assert.match(await readFile(join(home(), "args"), "utf8"), / -f \S+vieneu-tmp-\w+\/answer\.txt /);
+		assert.deepEqual(await left(), [VERSION]);
+		await writeFile(join(home(), "mode"), "fail");
+		assert.equal(await one.say("", TEXT), undefined);
+		assert.deepEqual(await left(), [VERSION]);
+		await writeFile(join(home(), "mode"), "slow");
+		const stop = new AbortController();
+		const waiting = one.say("", TEXT, stop.signal);
+		setTimeout(() => stop.abort(), 300);
+		await assert.rejects(waiting);
+		assert.deepEqual(await left(), [VERSION]);
 	},
 );
