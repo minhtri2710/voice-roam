@@ -4,7 +4,7 @@
 
 - Added: voice settings by place, all off at first.
 - Added: speech on the server, copied from the plugin Bots. Dictating and talking live need the right to send in the session.
-- Added: a microphone in the message box of every session, and the settings page. Not opened in a browser yet.
+- Added: a microphone in the message box of every session, and the settings page.
 - Added: only answers to what the reader spoke are read aloud, unless the settings say every answer. What was spoken
   counts for the same person in the same session, and for one message.
 - Added: everything on the page in Vietnamese too.

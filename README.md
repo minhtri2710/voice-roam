@@ -1,7 +1,7 @@
 # Voice
 
 Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It is being moved out of the plugin Bots and is
-**not finished: the page part is written, but no browser has opened it yet.**
+**not finished.** The page was tried in a headless Chromium with a stand-in for the microphone, not by hand.
 
 ## What is there
 
@@ -25,8 +25,7 @@ Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It
 
 Bots isn't needed. While Bots runs, Voice does no speech before it has taken over. Beside a Bots that can't step aside yet it
 does none at all, also when Bots was set back after a takeover; the settings then say "Update Bots first". If Bots is set back
-while a page is open, that page should log one error (`registry_undeclared`), as Bots' table is gone. A model of it without a
-page showed that; the page test counts it.
+while a page is open, that page logs one error (`registry_undeclared`), as Bots' table is gone, and goes on working.
 
 ## Systems
 
@@ -43,7 +42,7 @@ npm test
 ```
 
 `test/takeover.test.ts` also runs beside real Bots when `BOTS_OLD` and `BOTS_NEW` name folders of a Bots before and after it
-could step aside. `test/page.test.ts` needs both and a browser; its head says how to run it. It has not run yet. The folder
-`voice/` comes from Bots; the commit that copied it names the commit it was copied from.
+could step aside. `test/page.test.ts` and `voice/test/browser.test.ts` need both and a browser; their heads say how to run
+them. The folder `voice/` comes from Bots; the commit that copied it names the commit it was copied from.
 
 MIT, see `LICENSE` and `THIRD_PARTY_NOTICES.md`.
