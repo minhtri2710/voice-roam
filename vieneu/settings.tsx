@@ -1,0 +1,156 @@
+// The Vietnamese voice in the settings of any place: fetched, chosen and removed for the whole Pi, by its Admins.
+import {
+	ActionRow,
+	ErrorLine,
+	PickRow,
+	RowList,
+	RowNote,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useRef, useState } from "react";
+import { type Speaker, VieneuVoice } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { audioOf } from "./sound.ts";
+
+const READ = ["files", "on", "speaker"] as const;
+function useVieneu() {
+	const hold = useHeld(VieneuVoice, {}, READ);
+	return hold.kind === "ready" ? hold.held : undefined;
+}
+type Held = NonNullable<ReturnType<typeof useVieneu>>;
+
+export function VieneuRows() {
+	const { t } = useMessages(messages);
+	const held = useVieneu();
+	const action = useAction(held);
+	const { overlap } = action;
+	const [mine, setMine] = useState<{ readonly mayChange: boolean; readonly mb: number }>();
+	const [speakers, setSpeakers] = useState<readonly Speaker[]>([]);
+	const state = held?.data.files?.state;
+	useEffect(() => {
+		if (held !== undefined)
+			void overlap((ctx) => held.plain.mine({}, ctx)).then((result) => {
+				if (result.kind === "done") setMine(result.value);
+			});
+	}, [held, overlap]);
+	useEffect(() => {
+		if (held !== undefined && state === "ready")
+			void overlap((ctx) => held.plain.speakers({}, ctx)).then((result) => {
+				if (result.kind === "done") setSpeakers(result.value);
+			});
+	}, [held, overlap, state]);
+	const files = held?.data.files;
+	if (held === undefined || mine === undefined || files === undefined || files === null) return null;
+	const { mayChange, mb } = mine;
+	const { on } = held.data;
+	const isReady = state === "ready";
+	const speaker = held.data.speaker || speakers.find(({ first }) => first)?.id;
+	const pick = (value: string) => void action.run((ctx) => held.plain.choose({ on: value === "vieneu" }, ctx));
+	return (
+		<>
+			{isReady || on ? (
+				<RowList>
+					<PickRow
+						description={mayChange ? t("voiceLine") : `${t("voiceLine")} ${t("adminOnly")}`}
+						label={t("voice")}
+						options={(["macos", "vieneu"] as const).map((value) => ({ value, label: t(value) }))}
+						value={on ? "vieneu" : "macos"}
+						{...(mayChange && { onPick: pick })}
+					/>
+					{isReady && speaker !== undefined && speakers.length > 0 ? (
+						<PickRow
+							label={t("speaker")}
+							options={speakers.map(({ id, name, male, region }) => ({
+								value: id,
+								label: t("speakerLabel", name, male, region),
+							}))}
+							value={speaker}
+							{...(mayChange && {
+								onPick: (value: string) =>
+									void action.run((ctx) => held.plain.setSpeaker({ speaker: value }, ctx)),
+							})}
+						/>
+					) : null}
+				</RowList>
+			) : null}
+			{isReady && mayChange && speaker !== undefined ? <Sample held={held} key={speaker} speaker={speaker} /> : null}
+			{on ? <RowNote>{t(isReady ? "live" : "gone")}</RowNote> : null}
+			{state === "unavailable" ? <RowNote>{t("unavailable")}</RowNote> : null}
+			{state === "absent" && !mayChange ? <RowNote>{t("askAdmin")}</RowNote> : null}
+			{(state === "absent" || state === "fetching") && mayChange ? (
+				<>
+					<RowList>
+						{/* It stays in its place while it runs: else the second click of a double click would hit Stop. */}
+						<ActionRow
+							disabled={action.pending || state === "fetching"}
+							label={t(state === "fetching" ? "fetching" : "fetch")}
+							onChoose={() => void action.run((ctx) => held.plain.fetch({}, ctx))}
+						/>
+					</RowList>
+					<RowNote>{t("fetchLine", mb)}</RowNote>
+				</>
+			) : null}
+			{files.progress === null ? null : (
+				<RowNote data={{ "data-vieneu-progress": "" }}>
+					{t("progress", files.progress.part, files.progress.mb, files.progress.of)}
+				</RowNote>
+			)}
+			{files.failure === null ? null : <ErrorLine text={t(files.failure)} />}
+			{mayChange && (isReady || state === "fetching") ? (
+				<RowList>
+					<ActionRow
+						danger={isReady}
+						disabled={action.pending}
+						label={t(isReady ? "remove" : "stop")}
+						onChoose={() => void action.run((ctx) => held.plain.remove({}, ctx))}
+					/>
+				</RowList>
+			) : null}
+			{action.error === undefined ? null : <ErrorLine text={action.error} />}
+		</>
+	);
+}
+
+/** One sentence by a speaker, made once and then kept for the next press. */
+function Sample({ held, speaker }: { readonly held: Held; readonly speaker: string }) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const audio = useRef<HTMLAudioElement>(undefined);
+	const isGone = useRef(false);
+	const [isBlocked, setBlocked] = useState(false);
+	useEffect(() => {
+		isGone.current = false;
+		return () => {
+			isGone.current = true;
+			const now = audio.current;
+			audio.current = undefined;
+			if (now === undefined) return;
+			now.pause();
+			URL.revokeObjectURL(now.src);
+		};
+	}, []);
+	const hear = async () => {
+		if (audio.current === undefined) {
+			const result = await action.run((ctx) => held.plain.sample({ speaker }, ctx));
+			if (result.kind !== "done" || isGone.current) return;
+			audio.current = audioOf(result.value);
+		}
+		audio.current.currentTime = 0;
+		// Some browsers play only right after a press, and making it took a while.
+		await audio.current.play().then(
+			() => setBlocked(false),
+			() => setBlocked(true),
+		);
+	};
+	return (
+		<>
+			<RowList>
+				<ActionRow disabled={action.pending} label={t("sample")} onChoose={() => void hear()} />
+			</RowList>
+			{isBlocked ? <RowNote>{t("sampleAgain")}</RowNote> : null}
+			{action.error === undefined ? null : <ErrorLine text={action.error} />}
+		</>
+	);
+}

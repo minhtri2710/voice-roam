@@ -25,6 +25,7 @@ import {
 	SettingsKind,
 } from "../contract.ts";
 import { type BOTS_HERE, Takeover } from "../takeover/contract.ts";
+import { VieneuRows } from "../vieneu/settings.tsx";
 import { type Engine, Voice } from "../voice/contract.ts";
 import { HearingRow } from "../voice/hearing.tsx";
 import { messages as voiceMessages } from "../voice/messages.ts";
@@ -32,7 +33,7 @@ import { hasMicrophone } from "../voice/record.ts";
 import { messages } from "./messages.ts";
 
 export const SETTINGS_READ = ["settings"] as const;
-const NOTHING = [] as const;
+const VIENEU = ["vieneu"] as const;
 const TAKEOVER = ["taken", "alone"] as const;
 const AGAIN_MS = 3_000;
 type Props = ThingSettingsProps<typeof SettingsKind, typeof SETTINGS_READ>;
@@ -78,6 +79,7 @@ export function Settings({ held, readOnly }: Props) {
 				<HearingRow />
 			</RowList>
 			<Reasons {...settings} />
+			{settings.speak && settings.language === "vi" ? <VieneuRows /> : null}
 			{action.error === undefined ? null : <ErrorLine text={action.error} />}
 		</>
 	);
@@ -86,7 +88,7 @@ export function Settings({ held, readOnly }: Props) {
 /** Why there is no microphone, or no voice, though the settings ask for it. */
 function Reasons({ listen, speak, language }: SettingsData) {
 	const { t } = useMessages(voiceMessages);
-	const hold = useHeld(Voice, {}, NOTHING);
+	const hold = useHeld(Voice, {}, VIENEU);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
 	const { overlap } = action;
@@ -95,9 +97,11 @@ function Reasons({ listen, speak, language }: SettingsData) {
 		const result = await overlap((ctx) => held!.plain.engine({ listen, speak, language }, ctx));
 		if (result.kind === "done") setEngine(result.value);
 	}, [held, overlap, listen, speak, language]);
+	const vieneu = held?.data.vieneu;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another voice asks for another look
 	useEffect(() => {
 		if (held !== undefined) void look();
-	}, [held, look]);
+	}, [held, look, vieneu]);
 	useEffect(() => {
 		if (engine?.listen !== "downloading") return;
 		const timer = setTimeout(() => void look(), AGAIN_MS);
@@ -110,7 +114,9 @@ function Reasons({ listen, speak, language }: SettingsData) {
 	};
 	return (
 		<>
-			{hears === "off" || hears === "ready" ? null : <RowNote>{t(hears)}</RowNote>}
+			{hears === "off" || hears === "ready" ? null : (
+				<RowNote>{t(hears === "not-macos" && speaks === "ready" ? "onlyReads" : hears)}</RowNote>
+			)}
 			{hears === "ready" && !hasMicrophone() ? <RowNote>{t("insecure")}</RowNote> : null}
 			{speaks === "off" || speaks === "ready" || speaks === hears ? null : <RowNote>{t(speaks)}</RowNote>}
 			{hears !== "no-model" ? null : canDownload ? (
