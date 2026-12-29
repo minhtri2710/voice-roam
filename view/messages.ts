@@ -1,4 +1,5 @@
 // What the settings of Voice say.
+import type { CatalogShape } from "@earendil-works/pi-roam/v1";
 import { voicePlugin } from "../plugin.ts";
 
 const en = {
@@ -23,4 +24,25 @@ const en = {
 	takeOverFailed: (place: string) => `Voice didn't take over: the settings of ${place} couldn't be copied.`,
 };
 
-export const messages = voicePlugin.messages<typeof en, "view">({ en }, "view");
+const vi: CatalogShape<typeof en> = {
+	settings: "Voice",
+	listen: "Micro",
+	listenLine: "Trong ô tin nhắn của mọi phiên ở đây, cho người được gửi tin ở đó. Âm thanh chỉ ở trên máy chạy Pi.",
+	speak: "Đọc câu trả lời thành tiếng",
+	speakLine: "Đọc những câu trả lời đã xong, bằng giọng của máy chạy Pi.",
+	answers: "Đọc câu trả lời nào",
+	spoken: "Chỉ khi bạn đã nói",
+	every: "Mọi câu trả lời",
+	language: "Ngôn ngữ",
+	vi: "Tiếng Việt",
+	en: "Tiếng Anh",
+	makeSettings: "Voice ở đây và ở các cấp dưới sẽ theo cài đặt này, không theo cài đặt ở cấp trên.",
+	oldBots: "Hãy cập nhật Bots trước. Cho đến lúc đó Voice không làm gì, và Bots vẫn dùng micro của nó.",
+	takeOver: "Tiếp quản từ Bots",
+	takeOverLine:
+		"Cho đến lúc đó Voice không làm gì, và Bots vẫn dùng micro của nó. Khi tiếp quản, cài đặt giọng nói của Bots ở mọi nơi được sao chép sang và thay cho cài đặt ở đây.",
+	takeOverAdmin: "Chỉ Admin của Pi này có thể tiếp quản từ Bots. Cho đến lúc đó Voice không làm gì.",
+	takeOverFailed: (place) => `Voice chưa tiếp quản: không sao chép được cài đặt của ${place}.`,
+};
+
+export const messages = voicePlugin.messages<typeof en, "view">({ en, vi }, "view");

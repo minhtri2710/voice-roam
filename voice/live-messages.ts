@@ -49,7 +49,7 @@ const en = {
 const vi: CatalogShape<typeof en> = {
 	first: "Micro bật cho đến khi bạn bấm nút lần nữa. Khi bạn ngừng nói, lời bạn vừa nói sẽ được gửi; trước đó bạn có một giây để nói tiếp. Bấm nút sẽ kết thúc bất cứ lúc nào và bỏ phần chưa gửi.",
 	warning:
-		"Trong phiên này, lời bạn nói sẽ tự được gửi sau khi bạn ngừng nói, kể cả khi bị nghe nhầm. Tác nhân có thể làm theo ngay và chạy lệnh.",
+		"Trong phiên này, lời bạn nói sẽ tự được gửi sau khi bạn ngừng nói, kể cả khi bị nghe nhầm. Agent có thể làm theo ngay và chạy lệnh.",
 	privacy:
 		"Khi micro bật, âm thanh được gửi đến máy Mac chạy Pi và chuyển thành chữ ở đó, không được lưu lại. Phần chữ sẽ đến nhà cung cấp mô hình của phiên.",
 	privacyHex:

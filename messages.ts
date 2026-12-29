@@ -1,4 +1,5 @@
 // What the kind of the settings says.
+import type { CatalogShape } from "@earendil-works/pi-roam/v1";
 import { voicePlugin } from "./plugin.ts";
 
 const en = {
@@ -6,4 +7,9 @@ const en = {
 	tickEdit: "Change the voice settings",
 };
 
-export const messages = voicePlugin.messages({ en });
+const vi: CatalogShape<typeof en> = {
+	tickRead: "Xem cài đặt giọng nói",
+	tickEdit: "Đổi cài đặt giọng nói",
+};
+
+export const messages = voicePlugin.messages<typeof en>({ en, vi });
