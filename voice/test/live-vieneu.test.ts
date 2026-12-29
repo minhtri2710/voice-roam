@@ -2,7 +2,7 @@
 // Needs macOS with its model for Vietnamese speech. Nothing sounds.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { rm, writeFile } from "node:fs/promises";
+import { cp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -68,8 +68,26 @@ async function set(next: Partial<Settings>) {
 	);
 }
 
-before(async () => {
-	t = await testServer({ plugins: [ROOT] }, context);
+/** A copy of Voice that looks for a voice no Mac has, in place of Linh. */
+async function putMute(folder: string): Promise<void> {
+	await cp(ROOT, folder, {
+		recursive: true,
+		filter: (file) => !/(^|\/)(node_modules|\.git)(\/|$)/.test(file.slice(ROOT.length)),
+	});
+	await symlink(join(ROOT, "node_modules"), join(folder, "node_modules"));
+	const file = join(folder, "voice/speech.ts");
+	const parts = (await readFile(file, "utf8")).split('"Linh"');
+	assert.equal(parts.length, 2);
+	await writeFile(file, parts.join('"Nobody"'));
+}
+
+async function open(hasLinh: boolean): Promise<void> {
+	t = await testServer({ plugins: hasLinh ? [ROOT] : [] }, context);
+	if (!hasLinh) {
+		await putMute(join(t.userRoot, "voice"));
+		await t.apply(context);
+		assert.deepEqual(t.errors, []);
+	}
 	owner = await machineOwner(t, context);
 	session = await t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
@@ -80,7 +98,9 @@ before(async () => {
 	await set({ listen: true, speak: true, language: "vi", answers: "every" });
 	home = await putVieneu((await t.host.registry(ServerRuntime, context)).value.cacheDir);
 	await asOwner(async (ctx) => (await ctx.get(VieneuVoice, {})).choose({ on: true }, ctx));
-});
+}
+
+before(() => open(true));
 after(() => t?.close(context));
 afterEach(() => mode(undefined));
 
@@ -153,4 +173,21 @@ it("lets Linh read when it fails or is slow, says so, and tries VieNeu again at 
 			await live.end(ctx);
 			await until(live.instead, (now) => now === null, within("a new talk", ctx));
 		});
+});
+
+it("is silent and says so when VieNeu fails and Linh is missing, until his next message", MAC, async () => {
+	await t.close(context);
+	await open(false);
+	await asOwner(async (ctx) => {
+		const live = await tab(ctx, "one");
+		await live.begin({ names: [] }, ctx);
+		await mode("fail");
+		// Any sound here would be another voice's, such as the system's own.
+		assert.equal(await live.say({ text: TEXT }, ctx), null);
+		await until(live.instead, (now) => now === "none", within("nobody reads", ctx));
+		await mode(undefined);
+		assert.equal(await live.say({ text: TEXT }, ctx), null);
+		await live.sends({ request: "next", turns: [] }, ctx);
+		assert.ok(isVieneu(await live.say({ text: TEXT }, ctx)));
+	});
 });
