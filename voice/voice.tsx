@@ -47,6 +47,33 @@ export type VoiceProps = { readonly session: SessionId; readonly onText: (text: 
 const AGAIN_MS = 3_000;
 /** Between the two presses of a double click. */
 const DOUBLE_MS = 600;
+const PRESS = [
+	"pointerdown",
+	"touchstart",
+	"mousedown",
+	"pointerup",
+	"touchend",
+	"mouseup",
+	"click",
+	"dblclick",
+] as const;
+/**
+ * To be called in a press that closes the details: the second press of a double click reaches nothing that lay behind
+ * them, such as an approval, also when a busy page hears of it later. A key is no such press.
+ */
+function takeSecondPress({ timeStamp }: { readonly timeStamp: number }): void {
+	let isSecond = false;
+	const take = (event: Event) => {
+		if (event.type === "pointerdown") {
+			isSecond = event.timeStamp - timeStamp <= DOUBLE_MS;
+			if (!isSecond) for (const type of PRESS) window.removeEventListener(type, take, true);
+		}
+		if (!isSecond || (event.type === "click" && (event as globalThis.MouseEvent).detail === 0)) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+	};
+	for (const type of PRESS) window.addEventListener(type, take, { capture: true, passive: false });
+}
 /** Who hears the reader, as they were last told on this device. */
 export const Told = plugin(voicePlugin.name).pageSlot<string>("voice-told", {
 	initial: "",
@@ -303,8 +330,9 @@ function Talk({ held, live, session, onText, onTalking, hex, line, noVoice, popu
 					<>
 						<p>{c("first")}</p>
 						<Button
-							onClick={() => {
+							onClick={(event) => {
 								setTold(hears);
+								takeSecondPress(event);
 								popup.onOpenChange(false);
 								// As a key does it: an earlier press of the button itself doesn't count here.
 								button.onClick({ detail: 0 } as MouseEvent);
@@ -432,9 +460,10 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 						{warned ? null : <p>{t("warning")}</p>}
 						{told === hears ? null : <p className={styles.quiet}>{privacy}</p>}
 						<Button
-							onClick={() => {
+							onClick={(event) => {
 								setTold(hears);
 								setWarned(true);
+								takeSecondPress(event);
 								popup.onOpenChange(false);
 								void live.start(names);
 							}}

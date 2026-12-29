@@ -61,7 +61,7 @@ const SIZES = [
 	["380", { ...PHONE, width: 380 }],
 ] as const;
 /** What the copy of Voice takes this machine for. */
-const machine = { platform: process.platform as string };
+const machine = { platform: process.platform as string, noLive: false };
 Object.assign(globalThis, { voiceMachine: machine });
 
 /** A room in place of the microphone: `speak()` is he. Chord's errors are logged as text, whole. */
@@ -73,7 +73,7 @@ const ROOM = `const { error } = console;
 		if (to instanceof AnalyserNode && this instanceof AudioBufferSourceNode) sounds++;
 		return connect.call(this, to, ...more);
 	};
-	MediaDevices.prototype.getUserMedia = async () => { asked++; return room.stream; };
+	MediaDevices.prototype.getUserMedia = async () => { asked++; room ??= new AudioContext().createMediaStreamDestination(); return room.stream; };
 	globalThis.isOpen = () => room !== undefined && room.stream.getTracks().some((one) => one.readyState === "live");
 	globalThis.speak = async (sound) => {
 		const source = room.context.createBufferSource();
@@ -87,7 +87,7 @@ const FIELD = "[data-composer-field] [contenteditable=true]";
 let p: OpenedPage;
 let folder: string;
 let pi: WorkspaceId;
-let sessions: { notes: SessionId; ideas: SessionId; jobs: SessionId };
+let sessions: Record<"notes" | "ideas" | "jobs" | "touch" | "mouse", SessionId>;
 let settingsPath: string;
 let said: string;
 const asServer = <A>(act: (ctx: Call) => Promise<A>) => p.server.host.root(act, context);
@@ -220,6 +220,13 @@ before(async () => {
 			"get platform() { platform(); return (globalThis as any).voiceMachine.platform; }",
 		),
 	);
+	const live = await readFile(join(voice, "voice/live-server.ts"), "utf8");
+	const can = "can: (_args, ctx) =>";
+	assert.equal(live.split(can).length, 2);
+	await writeFile(
+		join(voice, "voice/live-server.ts"),
+		live.replace(can, `${can} (globalThis as any).voiceMachine.noLive ? Promise.resolve(false) :`),
+	);
 	await putBots(BOTS_NEW!);
 	await symlink(join(BOTS_NEW!, "node_modules"), join(p.server.userRoot, "bots", "node_modules"));
 	await p.server.apply(context);
@@ -240,6 +247,8 @@ before(async () => {
 		notes: await session("Notes", [ANSWER]),
 		ideas: await session("Ideas", [ANSWER]),
 		jobs: await session("Jobs", [LONG, "The report is in."]),
+		touch: await session("Touch", [ANSWER]),
+		mouse: await session("Mouse", [ANSWER]),
 	};
 	const bots = (await import(join(BOTS_NEW!, "contract.ts"))).SettingsKind;
 	const thing = await settingsThing(bots);
@@ -373,6 +382,72 @@ it("reads an answer while it is written, and to its end when a subagent's report
 	await press("the end", one(TALK));
 	quiet();
 });
+
+for (const kind of ["live", "recording"] as const)
+	it(`lets the second press on Start talking reach nothing behind it (${kind})`, cases, async () => {
+		const { browser: b } = p;
+		await speaks("en");
+		machine.noLive = kind === "recording";
+		try {
+			for (const [how, busy] of [
+				["touch", 0],
+				["mouse", 0],
+				["mouse", 700],
+			] as const) {
+				const what = `${how}, the page busy for ${busy} ms`;
+				await b.size(how === "touch" ? SIZES[1][1] : DESKTOP);
+				await open(path(sessions[how]));
+				// What was told on this device before, forgotten.
+				await b.evaluate(
+					"Object.keys(localStorage).filter((key) => /voice-(told|warned)/.test(key)).forEach((key) => localStorage.removeItem(key))",
+				);
+				await open(path(sessions[how]));
+				await press("the microphone", one(TALK));
+				await waitFor("the button", named("Start talking"));
+				await sleep(500);
+				// A button of the conversation, exactly under the one that starts.
+				const at = await b.evaluate<{ x: number; y: number }>(`(() => {
+				const r = ${named("Start talking")}.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+				const under = document.elementsFromPoint(at.x, at.y).find((e) => !e.closest("[data-voice-details]") && document.querySelector("#root, main, body > div").contains(e));
+				const e = document.createElement("button"); e.id = "behind"; e.textContent = "Behind"; globalThis.hits = [];
+				e.style.cssText = \`position: fixed; width: 120px; height: 44px; left: \${at.x - 60}px; top: \${at.y - 22}px\`;
+				for (const type of ["pointerdown", "touchstart", "mousedown", "click"]) e.addEventListener(type, () => hits.push(type));
+				under.append(e);
+				if (${busy}) addEventListener("click", () => setTimeout(() => { const from = performance.now(); while (performance.now() - from < ${busy}); }), { capture: true, once: true });
+				return at; })()`);
+				const presses = async (count: number) => {
+					const mouse = { ...at, button: "left", clickCount: count };
+					if (how === "touch") await b.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+					else await b.call("Input.dispatchMouseEvent", { type: "mousePressed", ...mouse, buttons: 1 });
+					await sleep(100);
+					if (how === "touch") await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+					else await b.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...mouse, buttons: 0 });
+				};
+				await presses(1);
+				await sleep(250);
+				await presses(2);
+				const isOn = there(`[data-talk="${kind}"]`);
+				await waitFor("it is on", isOn);
+				await sleep(1_000);
+				const top = `document.elementFromPoint(${at.x}, ${at.y})?.id`;
+				assert.equal(await b.evaluate(top), "behind", `${what}: the button lies there once the box is closed`);
+				assert.deepEqual(await b.evaluate("hits"), [], `${what}: the second press`);
+				assert.equal(await b.evaluate(isOn), true, "it stays on");
+				await presses(1);
+				await sleep(300);
+				const own =
+					how === "touch"
+						? ["pointerdown", "touchstart", "mousedown", "click"]
+						: ["pointerdown", "mousedown", "click"];
+				assert.deepEqual(await b.evaluate("hits"), own, `${what}: a press of its own, later`);
+				await press("the end", one(kind === "live" ? TALK : '[data-voice] [aria-label="Discard"]'));
+				await waitFor("the end", `!(${isOn})`);
+			}
+			quiet();
+		} finally {
+			machine.noLive = false;
+		}
+	});
 
 it(
 	"shows the microphone and the warning in an ordinary session, wide and on a phone, in Vietnamese",

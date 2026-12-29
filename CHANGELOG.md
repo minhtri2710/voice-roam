@@ -11,6 +11,8 @@
 - Added: Talk live runs without the echo canceller on headphones, reads what the agent writes before a tool call at once, and asks
   for short spoken answers to what it sent.
 - Added: Talk live warns once in each session that it sends by itself.
+- Fixed: a double press on "Start talking" no longer presses what lies behind the box. For 0.6 seconds after it, no press of a
+  finger or the mouse counts anywhere on the page; keys do.
 - Added: an Admin of this Pi can fetch VieNeu, a Vietnamese voice, choose its speaker after a sample, and remove it. It reads
   answers, in Talk live too; when it can't, macOS reads and the page says so. While the Admin talks live, the sample is off.
 - Added: what the reader says while the first sentence of an answer is still being made is heard, and a message typed during a
