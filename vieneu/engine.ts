@@ -241,7 +241,9 @@ export class Vieneu {
 			() => null,
 			() => "left" as const,
 		);
-		[this.#isWhole, this.#speakers] = [undefined, undefined];
+		// What is left isn't used, even if it is all of it.
+		this.#isWhole = this.#failure === null ? undefined : false;
+		this.#speakers = undefined;
 		this.#stop = new AbortController();
 	}
 
@@ -394,7 +396,12 @@ export class Vieneu {
 	}
 
 	#tell(): void {
-		for (const tell of this.#listeners) tell();
+		for (const tell of this.#listeners)
+			try {
+				tell();
+			} catch {
+				// Its page has just ended. Nobody would catch it here, and that ends the whole server.
+			}
 	}
 
 	/** A folder of its own for one call, only this user's, gone when the call ends in any way. */
