@@ -58,6 +58,6 @@ npm test
 
 `test/takeover.test.ts` also runs beside real Bots when `BOTS_OLD` and `BOTS_NEW` name folders of a Bots before and after it
 could step aside. `test/page.test.ts` and `voice/test/browser.test.ts` need both and a browser; their heads say how to run
-them. `vieneu/test/settings.test.tsx` needs a browser too. Its tests use a stand-in for VieNeu and fetch nothing. The folder `voice/` comes from Bots; the commit that copied it names the commit it was copied from.
+them. `vieneu/test/settings.test.tsx` and `voice/test/live-panel.test.tsx` need a browser too. The tests use a stand-in for VieNeu and fetch nothing. The folder `voice/` comes from Bots; the commit that copied it names the commit it was copied from.
 
 MIT, see `LICENSE` and `THIRD_PARTY_NOTICES.md`.
