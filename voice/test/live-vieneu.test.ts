@@ -81,7 +81,8 @@ async function putMute(folder: string): Promise<void> {
 	await writeFile(file, parts.join('"Nobody"'));
 }
 
-async function open(hasLinh: boolean): Promise<void> {
+/** `isCompared`: VieNeu's files are compared, so it may read. */
+async function open(hasLinh: boolean, isCompared = true): Promise<void> {
 	t = await testServer({ plugins: hasLinh ? [ROOT] : [] }, context);
 	if (!hasLinh) {
 		await putMute(join(t.userRoot, "voice"));
@@ -97,7 +98,12 @@ async function open(hasLinh: boolean): Promise<void> {
 	}, context);
 	await set({ listen: true, speak: true, language: "vi", answers: "every" });
 	home = await putVieneu((await t.host.registry(ServerRuntime, context)).value.cacheDir);
-	await asOwner(async (ctx) => (await ctx.get(VieneuVoice, {})).choose({ on: true }, ctx));
+	await asOwner(async (ctx) => {
+		const vieneu = await ctx.get(VieneuVoice, {});
+		// It waits for that.
+		if (isCompared) await vieneu.speakers({}, ctx);
+		await vieneu.choose({ on: true }, ctx);
+	});
 }
 
 before(() => open(true));
@@ -173,6 +179,28 @@ it("lets Linh read when it fails or is slow, says so, and tries VieNeu again at 
 			await live.end(ctx);
 			await until(live.instead, (now) => now === null, within("a new talk", ctx));
 		});
+});
+
+it("lets Linh read while the files are still being compared, and what a removal ends", MAC, async () => {
+	await t.close(context);
+	await open(true, false);
+	await asOwner(async (ctx) => {
+		const [live, vieneu] = [await tab(ctx, "one"), await ctx.get(VieneuVoice, {})];
+		await live.begin({ names: [] }, ctx);
+		const first = await live.say({ text: TEXT }, ctx);
+		assert.ok(first !== null && !isVieneu(first), "not compared yet");
+		await until(live.instead, (now) => now === "macos", within("Linh", ctx));
+		await vieneu.speakers({}, ctx);
+		await live.sends({ request: "next", turns: [] }, ctx);
+		assert.ok(isVieneu(await live.say({ text: TEXT }, ctx)));
+		await mode("slow");
+		const made = live.say({ text: TEXT }, ctx);
+		await runs(1, "it is made");
+		await vieneu.remove({}, ctx);
+		assert.equal(running(), 0, "the removal waits for its end");
+		const rest = await made;
+		assert.ok(rest !== null && !isVieneu(rest), "Linh reads it");
+	});
 });
 
 it("is silent and says so when VieNeu fails and Linh is missing, until his next message", MAC, async () => {

@@ -1,17 +1,18 @@
 // A stand-in for VieNeu: a shell script that answers like it, and what it was given. Nothing is fetched and nothing sounds.
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { caseServer } from "@earendil-works/pi-roam/v1/testing";
-import { VERSION } from "../files.ts";
+import { type Content, type Parts, STAND_IN, VERSION } from "../files.ts";
 
 /** `mode` beside it, if there: `fail` or `slow`. */
 export const PROGRAM = `#!/bin/sh
 here=$(dirname "$0")
-if [ "$1" = voices ]; then cat "$here/assets/voices_v3_turbo.json"; exit; fi
 mode=$(cat "$here/mode" 2>/dev/null)
 if [ "$mode" = fail ]; then echo "some/path" >&2; exit 1; fi
+if [ "$1" = voices ]; then cat "$here/assets/voices_v3_turbo.json"; exit; fi
 if [ "$mode" = slow ]; then exec sleep 60; fi
 echo "$*" > "$here/args"
 env > "$here/env"
@@ -29,6 +30,11 @@ export const SPEAKERS = JSON.stringify({
 		{ id: "ngoc_tran", name: "Ngọc Trân", gender: "female", region: "Trung", is_default: false },
 	],
 	custom: [],
+});
+
+export const contentOf = (all: string | Buffer): Content => ({
+	bytes: Buffer.byteLength(all),
+	sha256: createHash("sha256").update(all).digest("hex"),
 });
 
 /** A tenth of a second of silence. */
@@ -58,7 +64,10 @@ export async function putProgram(home: string): Promise<void> {
 	await writeFile(join(home, "assets/sound.wav"), silence());
 }
 
-/** All of it, where a server with this cache folder looks for it. Answers where. */
+/**
+ * All of it, where a server with this cache folder looks for it, and its checksums for the server. Answers where. It
+ * speaks once they were compared: `setSpeaker`, `speakers` and `sample` wait for that.
+ */
 export async function putVieneu(cache: string): Promise<string> {
 	const home = join(cache, "beowulf.voice-vieneu", VERSION);
 	await putProgram(home);
@@ -66,6 +75,11 @@ export async function putVieneu(cache: string): Promise<string> {
 		await mkdir(dirname(join(home, name)), { recursive: true });
 		await writeFile(join(home, name), "stand-in");
 	}
+	// Nothing listens there.
+	const file = { url: "http://127.0.0.1:1/stand-in.tar.gz", ...contentOf("stand-in") };
+	const program = { ...file, inside: contentOf(PROGRAM) };
+	const parts: Parts = { program, model: file, words: file, speakers: contentOf(SPEAKERS) };
+	Object.assign(globalThis, { [STAND_IN]: parts });
 	return home;
 }
 

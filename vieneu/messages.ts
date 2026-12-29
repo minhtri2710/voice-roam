@@ -28,9 +28,11 @@ const en = {
 	missing: "VieNeu isn't on this machine.",
 	noSpeaker: "VieNeu has no such speaker.",
 	network: "VieNeu couldn't be fetched. Check the connection of the machine Pi runs on, then try again.",
-	changed: "A fetched file isn't the one Voice knows, so nothing of it was kept.",
+	changed: "A file of VieNeu isn't the one Voice knows, so VieNeu isn't used. You can get it again.",
 	start: "VieNeu doesn't start on this machine, so nothing of it was kept.",
 	disk: "VieNeu couldn't be unpacked or kept on this machine. It needs about 0.6 GB of free space while it is fetched.",
+	left: "VieNeu couldn't be removed whole. Try again in a moment.",
+	speakersFailed: "VieNeu's speakers couldn't be read. Try again in a moment.",
 	instead: "Read by Linh, not VieNeu",
 };
 
@@ -61,9 +63,11 @@ const vi: CatalogShape<typeof en> = {
 	missing: "Không có VieNeu trên máy này.",
 	noSpeaker: "VieNeu không có người đọc này.",
 	network: "Không tải được VieNeu. Hãy kiểm tra kết nối mạng của máy chạy Pi rồi thử lại.",
-	changed: "Một tệp tải về không đúng với tệp mà Voice biết, nên không giữ lại gì.",
+	changed: "Một tệp của VieNeu không đúng với tệp mà Voice biết, nên không dùng VieNeu. Bạn có thể tải lại.",
 	start: "VieNeu không khởi động được trên máy này, nên không giữ lại gì.",
 	disk: "Không giải nén hoặc lưu được VieNeu trên máy này. Khi tải, cần khoảng 0,6 GB dung lượng trống.",
+	left: "Chưa xoá được hết VieNeu. Hãy thử lại sau giây lát.",
+	speakersFailed: "Không đọc được danh sách người đọc của VieNeu. Hãy thử lại sau giây lát.",
 	instead: "Linh đọc thay VieNeu",
 };
 

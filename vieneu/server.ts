@@ -15,13 +15,13 @@ import { voicePlugin } from "../plugin.ts";
 import { peopleOnly } from "../src/people.ts";
 import { type Files, VieneuVoice } from "./contract.ts";
 import { Vieneu } from "./engine.ts";
-import { partsFor } from "./files.ts";
+import { type Parts, partsFor, STAND_IN } from "./files.ts";
 import { messages } from "./messages.ts";
 import { FIRST, serveVieneuStore, VieneuStore } from "./store.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
 const SAMPLE = "Xin chào, đây là giọng đọc của tôi. Em vừa merge pull request, server chạy ổn rồi.";
-const refused = (text: string, key: "adminOnly" | "missing" | "noSpeaker" | "sampleFailed") =>
+const refused = (text: string, key: "adminOnly" | "missing" | "noSpeaker" | "sampleFailed" | "speakersFailed") =>
 	invalid("args", `voice: ${text}`, { message: messages.message(key) });
 
 /** Answers the one VieNeu of this server. */
@@ -33,7 +33,13 @@ export function serveVieneu(
 	let made: Vieneu | undefined;
 	const vieneuIn = (cache: string) => {
 		made ??= new Vieneu(
-			{ platform: process.platform, parts: partsFor(process.platform, process.arch), fetch },
+			{
+				platform: process.platform,
+				get parts() {
+					return (globalThis as { [STAND_IN]?: Parts })[STAND_IN] ?? partsFor(process.platform, process.arch);
+				},
+				fetch,
+			},
 			join(cache, `${voicePlugin.name}-vieneu`),
 		);
 		return made;
@@ -66,10 +72,16 @@ export function serveVieneu(
 					if (!(await isAdmin(caller, root))) throw refused("only an Admin of this Pi may do this", "adminOnly");
 					return act(root);
 				}, ctx);
+			// The error itself may hold a path on the machine.
+			const speakers = () =>
+				vieneu()
+					.speakers()
+					.catch(() => {
+						throw refused("no list of speakers", "speakersFailed");
+					});
 			const known = async (speaker: string) => {
 				if (vieneu().files.state !== "ready") throw refused("VieNeu isn't here", "missing");
-				if (!(await vieneu().speakers()).some(({ id }) => id === speaker))
-					throw refused("no such speaker", "noSpeaker");
+				if (!(await speakers()).some(({ id }) => id === speaker)) throw refused("no such speaker", "noSpeaker");
 			};
 			return {
 				files: self.derive([files], ([now]) => now),
@@ -96,7 +108,12 @@ export function serveVieneu(
 						if (on && vieneu().files.state !== "ready") throw refused("VieNeu isn't here", "missing");
 						return store.change({ on }, root);
 					}),
-				speakers: async () => (vieneu().files.state === "ready" ? vieneu().speakers() : []),
+				speakers: (_args, ctx) =>
+					runtime.value.host.root(
+						// The program starts only for who may choose.
+						async (root) => (vieneu().files.state === "ready" && (await isAdmin(caller, root)) ? speakers() : []),
+						ctx,
+					),
 				setSpeaker: ({ speaker }, ctx) =>
 					asAdmin(ctx, async (root) => {
 						await known(speaker);

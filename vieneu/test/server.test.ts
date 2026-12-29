@@ -113,6 +113,24 @@ it("lets only an Admin of this Pi fetch, remove, choose and hear a sample", HERE
 	assert.ok(existsSync(home), "nothing was removed");
 });
 
+it("tells no path when the list of speakers fails, and starts nothing for who may not choose", HERE, async () => {
+	const viewer = await person(t, { name: "Val", in: [session as never], role: "viewer" }, context);
+	await writeFile(join(home, "mode"), "fail");
+	try {
+		await asPerson(owner, async (ctx) =>
+			assert.rejects((await ctx.get(VieneuVoice, {})).speakers({}, ctx), (error: Error) => {
+				assert.match(error.message, /no list of speakers/);
+				assert.doesNotMatch(error.message, /\//);
+				return true;
+			}),
+		);
+		// It would fail here too if the program were started.
+		assert.deepEqual(await asPerson(viewer, async (ctx) => (await ctx.get(VieneuVoice, {})).speakers({}, ctx)), []);
+	} finally {
+		await rm(join(home, "mode"));
+	}
+});
+
 it("speaks a sample of a speaker it has, and refuses any other", HERE, async () => {
 	await asPerson(owner, async (ctx) => {
 		const one = await ctx.get(VieneuVoice, {});

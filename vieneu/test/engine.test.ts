@@ -2,9 +2,9 @@
 // network. Nothing comes from outside.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { envOf, SPEAK_MS, Vieneu } from "../engine.ts";
 import { type Parts, partsFor, VERSION } from "../files.ts";
-import { putProgram, silence } from "./stand-in.node.ts";
+import { contentOf, PROGRAM, putProgram, SPEAKERS, silence } from "./stand-in.node.ts";
 
 const HERE = process.platform === "win32" ? { skip: "the stand-in is a shell script" } : {};
 const TEXT = "Xin chào, đây là một câu bí mật.";
@@ -59,14 +59,12 @@ beforeEach(async () => {
 });
 afterEach(() => rm(folder, { recursive: true, force: true }));
 
-const part = (path: string) => {
-	const file = files.get(path)!;
-	return { url: origin + path, bytes: file.length, sha256: createHash("sha256").update(file).digest("hex") };
-};
+const part = (path: string) => ({ url: origin + path, ...contentOf(files.get(path)!) });
 const parts = (): Parts => ({
-	program: part("/vieneu-test.tar.gz"),
+	program: { ...part("/vieneu-test.tar.gz"), inside: contentOf(PROGRAM) },
 	model: part("/model.gguf"),
 	words: part("/words.bin"),
+	speakers: contentOf(SPEAKERS),
 });
 const vieneu = (platform: string = process.platform) => new Vieneu({ platform, parts: parts(), fetch }, folder);
 const home = () => join(folder, VERSION);
@@ -74,7 +72,7 @@ const left = () => readdir(folder);
 async function fetched(platform?: string): Promise<Vieneu> {
 	const one = vieneu(platform);
 	await one.fetch();
-	assert.deepEqual(one.files, { state: "ready", failure: null, progress: null });
+	assert.deepEqual(one.files, { state: "ready", failure: null, left: true, progress: null });
 	// No part of the real archive, so it wasn't kept.
 	await writeFile(join(home(), "assets/sound.wav"), silence());
 	return one;
@@ -84,7 +82,11 @@ it("knows a program with a whole checksum for five systems, and none for others"
 	const systems = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "win32-x64"];
 	for (const system of systems) {
 		const all = partsFor(...(system.split("-") as [string, string]))!;
-		for (const { url, bytes, sha256 } of Object.values(all)) {
+		for (const { bytes, sha256 } of [all.program.inside, all.speakers]) {
+			assert.match(sha256, /^[0-9a-f]{64}$/);
+			assert.ok(bytes > 200_000);
+		}
+		for (const { url, bytes, sha256 } of [all.program, all.model, all.words]) {
 			assert.match(url, /^https:\/\/(github\.com|huggingface\.co)\//);
 			assert.doesNotMatch(url, /latest|\/main\//, "a fixed version");
 			assert.match(sha256, /^[0-9a-f]{64}$/);
@@ -123,7 +125,7 @@ for (const path of ["/vieneu-test.tar.gz", "/model.gguf", "/words.bin"])
 		other[other.length - 1]! ^= 1;
 		files.set(path, other);
 		await one.fetch();
-		assert.deepEqual(one.files, { state: "absent", failure: "changed", progress: null });
+		assert.deepEqual(one.files, { state: "absent", failure: "changed", left: false, progress: null });
 		assert.deepEqual(await left(), []);
 	});
 
@@ -138,7 +140,7 @@ it("keeps nothing of a file that is too long, too short or missing, and says whi
 		if (file === undefined) files.delete("/model.gguf");
 		else files.set("/model.gguf", file);
 		await one.fetch();
-		assert.deepEqual(one.files, { state: "absent", failure, progress: null });
+		assert.deepEqual(one.files, { state: "absent", failure, left: false, progress: null });
 		assert.deepEqual(await left(), []);
 	}
 	files.set("/model.gguf", good);
@@ -155,7 +157,7 @@ it("stops what is being fetched, without an error, and leaves nothing", { ...HER
 	await half.promise;
 	await one.remove();
 	await over;
-	assert.deepEqual(one.files, { state: "absent", failure: null, progress: null });
+	assert.deepEqual(one.files, { state: "absent", failure: null, left: false, progress: null });
 	assert.deepEqual(await left(), []);
 });
 
@@ -166,6 +168,10 @@ it("is removed whole, and cleans up after a server that was cut off", HERE, asyn
 	await writeFile(join(folder, "other"), "not ours");
 	await one.open(undefined);
 	assert.deepEqual((await left()).sort(), [VERSION, "other"]);
+	await mkdir(join(folder, "vieneu-tmp-new"));
+	await one.open(undefined);
+	assert.ok(existsSync(join(folder, "vieneu-tmp-new")), "begun since");
+	await rm(join(folder, "vieneu-tmp-new"), { recursive: true });
 	await rm(join(folder, "other"));
 	await one.remove();
 	assert.equal(one.files.state, "absent");
@@ -192,7 +198,7 @@ it("speaks: fixed arguments without the text, only three variables, and nothing 
 	const read = (name: string) => readFile(join(home(), name), "utf8");
 	assert.equal(await read("text"), TEXT);
 	const args = await read("args");
-	assert.match(args, /^speak --model q8 -v mai_anh -f \S+ -o \S+\n$/);
+	assert.match(args, /^speak --model q8 -v mai_anh -f \/dev\/stdin -o \S+\n$/);
 	assert.doesNotMatch(args, /auto-download|chào/);
 	const names = (await read("env")).split("\n").map((line) => line.split("=")[0]!);
 	// The shell of the stand-in and macOS add their own.
@@ -207,7 +213,7 @@ it("speaks: fixed arguments without the text, only three variables, and nothing 
 	};
 	const always = { HOME: "own", PATH: "/usr/bin:/bin", TMPDIR: "own" };
 	for (const platform of ["darwin", "linux"]) assert.deepEqual(envOf(platform, "own", windows), always);
-	const more = { SystemRoot: windows.SystemRoot, USERPROFILE: windows.USERPROFILE, TEMP: "own", TMP: "own" };
+	const more = { SystemRoot: windows.SystemRoot, USERPROFILE: "own", TEMP: "own", TMP: "own" };
 	assert.deepEqual(envOf("win32", "own", windows), { ...always, ...more });
 	assert.deepEqual(envOf("win32", "own", {}), always, "only what is set");
 	assert.deepEqual(await left(), [VERSION]);
@@ -268,3 +274,52 @@ it(
 		assert.deepEqual(await left(), [VERSION]);
 	},
 );
+
+it("compares its files once after a start before it speaks, and doesn't use a damaged one", HERE, async () => {
+	await fetched();
+	const good = vieneu();
+	assert.equal(await good.say("", TEXT), undefined, "it doesn't wait");
+	assert.equal(await good.check(), true);
+	assert.deepEqual(Buffer.from((await good.say("", TEXT))!), silence());
+	const model = join(home(), "models/vieneu-tts-v3-turbo/gguf/vieneu-v3-turbo-q8_0.gguf");
+	const other = await readFile(model);
+	other[100]! ^= 1;
+	await writeFile(model, other);
+	const next = vieneu();
+	assert.deepEqual(await Promise.all([next.check(), next.check()]), [false, false]);
+	assert.deepEqual(next.files, { state: "absent", failure: "changed", left: true, progress: null });
+	assert.equal(await next.say("", TEXT), undefined);
+	await assert.rejects(next.speakers());
+	await next.fetch();
+	assert.equal(next.files.state, "ready", "fetched anew");
+});
+
+it("ends what is being spoken when it is removed, and waits for its end", { ...HERE, timeout: 20_000 }, async () => {
+	const one = await fetched();
+	await writeFile(join(home(), "mode"), "slow");
+	const waiting = one.say("", TEXT);
+	while ((await left()).length < 2) await new Promise((done) => setTimeout(done, 20));
+	const from = performance.now();
+	const removed = one.remove();
+	assert.equal(await one.say("", TEXT), undefined);
+	await removed;
+	assert.ok(performance.now() - from < 5_000);
+	assert.deepEqual(await left(), []);
+	assert.equal(await waiting, undefined, "macOS reads it");
+	await one.fetch();
+	assert.equal(one.files.state, "ready", "and can come back");
+});
+
+const NO_ROOT = process.getuid?.() === 0 ? { skip: "root may delete anything" } : HERE;
+it("says when something is left after a removal, and removes it later", NO_ROOT, async () => {
+	const one = await fetched();
+	await chmod(home(), 0o500);
+	try {
+		await one.remove();
+		assert.deepEqual([one.files.failure, one.files.left], ["left", true]);
+	} finally {
+		await chmod(home(), 0o700);
+	}
+	await one.remove();
+	assert.deepEqual([one.files.failure, one.files.left], [null, false]);
+});

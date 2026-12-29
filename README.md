@@ -51,6 +51,10 @@ On a Mac VieNeu gets the text through its input. On Linux and Windows it gets it
 Pi's cache, which is deleted after each answer, also after a failure or the time limit. What a crash of the server left there is
 deleted at the next start.
 
+VieNeu doesn't notice a damaged model and reads wrong sound with it. So its files are compared with their SHA-256 once after
+each start of Pi, before the first use; until that is done macOS reads. If one differs, VieNeu counts as missing and the settings
+say so.
+
 ## Development
 
 ```sh

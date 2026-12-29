@@ -17,13 +17,16 @@ import { voicePlugin } from "../plugin.ts";
 
 /**
  * Why it isn't there after a try. `network`: a file didn't come. `changed`: it isn't the file this version knows.
- * `start`: the program doesn't start on this machine. `disk`: it couldn't be unpacked or kept.
+ * `start`: the program doesn't start on this machine. `disk`: it couldn't be unpacked or kept. `left`: it couldn't be
+ * removed whole.
  */
-export const FAILURES = ["network", "changed", "start", "disk"] as const;
+export const FAILURES = ["network", "changed", "start", "disk", "left"] as const;
 export const Files = obj({
 	/** `unavailable`: there is no program for this system. */
 	state: oneOf("unavailable", "absent", "fetching", "ready"),
 	failure: union([oneOf(...FAILURES), nul()]),
+	/** Some of it is on the machine, so it can be removed. */
+	left: bool(),
 	/** The file that comes now, in megabytes. */
 	progress: union([obj({ part: oneOf("program", "model", "words"), mb: int(), of: int() }), nul()]),
 });
