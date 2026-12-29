@@ -16,12 +16,12 @@ import { VoiceProjects } from "../contract.ts";
 import { answerIn } from "./live-answer.ts";
 import { type LIVE_ENDS, LiveVoice } from "./live-contract.ts";
 import { type Answer, LiveMode, type LiveShown } from "./live-mode.ts";
+import { HEARD, LIVE } from "./live-sent.ts";
 import { type LiveSound, liveSound } from "./live-sound.ts";
-import { ShortAnswers } from "./short-contract.ts";
 import { useSummary } from "./summary.ts";
 import type { Language } from "./text.ts";
 
-const LIVE = ["words", "ended", "talking"] as const;
+const FOLLOWED = ["words", "ended", "talking"] as const;
 const NOTHING = [] as const;
 /** Pieces of sound on their way; more than these, and the connection is too slow to talk over. */
 const UNDER_WAY = 50;
@@ -61,7 +61,7 @@ export function useLive(of: LiveOf) {
 	const hold = useHeld(
 		LiveVoice,
 		useMemo(() => ({ session, tab }), [session, tab]),
-		LIVE,
+		FOLLOWED,
 	);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const { overlap } = useAction(held);
@@ -84,13 +84,6 @@ export function useLive(of: LiveOf) {
 	const told = useRef<Answer>(undefined);
 	const view = useWatch(shown === undefined ? undefined : reader?.view) as ConversationView | undefined;
 	const answer = answerIn(view);
-	// While he talks and hears the answers, the agent is asked for short ones.
-	const isHeard = shown !== undefined && speaks;
-	useHeld(
-		ShortAnswers,
-		useMemo(() => (isHeard && main ? { session, conversation: main } : undefined), [isHeard, session, main]),
-		NOTHING,
-	);
 
 	const plain = held?.plain;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another language asks macOS again
@@ -153,6 +146,8 @@ export function useLive(of: LiveOf) {
 		if (isOver()) return;
 		if (begun.kind === "failed") return end("failed");
 		let underWay = 0;
+		/** What was closed and not sent yet; what goes into the box is his to send. */
+		let turns: number[] = [];
 		/** Nothing says that the microphone is on before it is. */
 		let isOpen = false;
 		const mode = new LiveMode(
@@ -164,7 +159,11 @@ export function useLive(of: LiveOf) {
 						underWay--;
 					});
 				},
-				close: () => call((ctx) => plain.close({}, ctx)),
+				close: async () => {
+					const closed = await call((ctx) => plain.close({}, ctx));
+					turns.push(closed.turn);
+					return closed;
+				},
 				hex: () => call((ctx) => plain.hex({}, ctx)),
 				say: (text) => call((ctx) => plain.say({ text }, ctx)),
 				play: sound.play,
@@ -175,11 +174,19 @@ export function useLive(of: LiveOf) {
 				},
 				// As his typed text goes, and nowhere else: a request is answered on its card alone.
 				send: async (text) => {
+					const request = `${speaks ? HEARD : LIVE}${uuidv7()}`;
+					const sent = turns.slice(-200);
+					turns = [];
+					// Not waited for: the message goes at once, also when the page is left now.
+					void overlap((ctx) => plain.sends({ request, turns: sent }, ctx));
 					await call((ctx) =>
-						sender.submit({ parts: [text], whenBusy: "steer", to: "agent", requestId: uuidv7() }, ctx),
+						sender.submit({ parts: [text], whenBusy: "steer", to: "agent", requestId: request }, ctx),
 					);
 				},
-				box: (text) => onText(text),
+				box: (text) => {
+					turns = [];
+					onText(text);
+				},
 				changed: () => {
 					if (isOpen && !isOver()) setShown((had) => (same(had, mode.shown) ? had : mode.shown));
 				},

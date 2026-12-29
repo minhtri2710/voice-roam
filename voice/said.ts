@@ -1,7 +1,8 @@
-// Which messages of a session were spoken: what each person said last, kept in the server's memory until it is found in a
-// message of theirs. After a restart nothing counts as spoken.
+// Which messages of a session were spoken: those that Talk live sent, by their ids, and those a person sent with the words
+// they said last, kept in the server's memory until found in one. After a restart nothing counts as spoken.
 import {
 	type CallerKey,
+	type PersonId,
 	type SessionId,
 	until,
 	Workspace,
@@ -11,6 +12,7 @@ import {
 import { type ConversationKey, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, ROOT_MAIN, type SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import type { Call } from "../src/places.ts";
+import { LiveSent } from "./live-sent.ts";
 import { wordsOf } from "./live-text.ts";
 
 /** What of all people together is remembered. */
@@ -30,7 +32,10 @@ export type Said = {
 	texts: (readonly string[])[];
 	/** The message it was found in. */
 	message?: number;
+	/** The message that Talk live sent it with. */
+	request?: string;
 };
+type Sent = { readonly key: CallerKey; readonly session: SessionId; readonly request: string; entry?: number };
 type Message = { readonly id: number; readonly at: number; readonly text: string; readonly person: string | undefined };
 type Entry = {
 	readonly id: number;
@@ -45,6 +50,7 @@ type Entry = {
 
 export class SaidWords {
 	#all: Said[] = [];
+	#sent: Sent[] = [];
 
 	add(key: CallerKey, session: SessionId, text: string): Said | undefined {
 		const words = wordsOf(text);
@@ -60,8 +66,24 @@ export class SaidWords {
 		if (one !== undefined && one.message === undefined && words.length > 0) one.texts.push(words);
 	}
 
+	/** Talk live sends `sayings` by itself. If that fails, they are in the message box and count by their words. */
+	sends(key: CallerKey, session: SessionId, request: string, sayings: readonly Said[]): void {
+		for (const one of sayings) one.request = request;
+		this.#sent = [...this.#sent.slice(1 - KEPT), { key, session, request }];
+	}
+
+	/** Which entries such messages became: their words are used up. */
+	placed(key: CallerKey, session: SessionId, found: readonly { request: string; entry: number }[]): void {
+		for (const { request, entry } of found) {
+			for (const one of this.#sent)
+				if (one.key === key && one.session === session && one.request === request) one.entry = entry;
+			this.#all = this.#all.filter((one) => one.key !== key || one.session !== session || one.request !== request);
+		}
+	}
+
 	/** Whether the person spoke this message of theirs. What was said counts for one message. */
 	isIn(key: CallerKey, session: SessionId, { id, at, text }: Message): boolean {
+		if (this.#sent.some((one) => one.key === key && one.session === session && one.entry === id)) return true;
 		const mine = this.#all.filter((one) => one.key === key && one.session === session);
 		if (mine.some(({ message }) => message === id)) return true;
 		// Each word of the message counts for one saying: turns that waited for a busy agent come together.
@@ -92,9 +114,17 @@ export class SaidWords {
 		answeredAt: number | undefined,
 		root: Call,
 	): Promise<boolean> {
+		const conversation = await mainOf(session, root);
+		const requests = this.#sent.flatMap((one) =>
+			one.key === key && one.session === session && one.entry === undefined ? [one.request] : [],
+		);
+		if (requests.length > 0) {
+			const asked = { conversation, person: person as PersonId, requests };
+			this.placed(key, session, await (await root.get(LiveSent, { session })).entries(asked, root));
+		}
 		const open = this.#all.filter((one) => one.key === key && one.session === session && one.message === undefined);
 		const since = open[0]?.at ?? Number.POSITIVE_INFINITY;
-		const messages = await messagesBefore(session, answeredAt, since, root);
+		const messages = await messagesBefore(session, conversation, answeredAt, since, root);
 		let isSpoken = false;
 		for (const one of messages.toReversed()) isSpoken = one.person === person && this.isIn(key, session, one);
 		for (const one of open) one.at = Math.max(one.at, messages[0]?.at ?? 0);
@@ -102,19 +132,22 @@ export class SaidWords {
 	}
 }
 
+async function mainOf(session: SessionId, root: Call): Promise<ConversationKey> {
+	const { activity } = await root.get(Workspace, { workspace: session as unknown as WorkspaceId });
+	// A followed member: it has a value only while it is watched.
+	const facts = activity && (await until(activity, () => true, root));
+	return (facts?.summary as SessionSummary | null | undefined)?.main ?? ROOT_MAIN;
+}
+
 /** The message the answer followed, then those before it as far back as `since`. */
 async function messagesBefore(
 	session: SessionId,
+	conversation: ConversationKey,
 	answeredAt: number | undefined,
 	since: number,
 	root: Call,
 ): Promise<Message[]> {
 	const messages: Message[] = [];
-	const { activity } = await root.get(Workspace, { workspace: session as unknown as WorkspaceId });
-	// A followed member: it has a value only while it is watched.
-	const facts = activity && (await until(activity, () => true, root));
-	const summary = facts?.summary as SessionSummary | null | undefined;
-	const conversation: ConversationKey = summary?.main ?? ROOT_MAIN;
 	const held = withTicks(await root.get(AgentConversation, { session, conversation }), "read");
 	if (held === undefined) return messages;
 	let isPast = answeredAt === undefined;

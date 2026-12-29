@@ -54,3 +54,22 @@ it("counts a turn that Hex heard differently as one, whichever text was sent", (
 		assert.equal(said.isIn(ann, goat, sent(other)), false);
 	}
 });
+
+it("counts what talking live sent by its id, whatever its words, and uses its words up", () => {
+	const said = new SaidWords();
+	const one = said.add(ann, goat, TEXT)!;
+	said.sends(ann, goat, "live:1", [one]);
+	const [live, typed] = [sent("Something else"), sent(TEXT)];
+	said.placed(ann, goat, [{ request: "live:1", entry: live.id }]);
+	assert.equal(said.isIn(ann, goat, live), true);
+	assert.equal(said.isIn(ann, goat, live), true, "asked again");
+	assert.equal(said.isIn(ben, goat, live), false);
+	assert.equal(said.isIn(ann, hen, live), false);
+	assert.equal(said.isIn(ann, goat, typed), false, "typed afterwards");
+});
+
+it("counts by its words what talking live couldn't send and the person did", () => {
+	const said = new SaidWords();
+	said.sends(ann, goat, "live:1", [said.add(ann, goat, TEXT)!]);
+	assert.equal(said.isIn(ann, goat, sent(TEXT)), true);
+});

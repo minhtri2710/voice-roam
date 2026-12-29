@@ -14,6 +14,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { voicePlugin } from "../plugin.ts";
+import { Request } from "./live-sent.ts";
 import { SPOKEN_MAX } from "./text.ts";
 import { RATE } from "./wav.ts";
 
@@ -53,6 +54,8 @@ export const LiveVoice = voicePlugin.remote("live-voice", {
 		close: method(obj({}), obj({ turn: int({ min: 0 }), text: str() })),
 		/** What Hex hears in the turn closed last; null when it isn't chosen or can't. */
 		hex: method(obj({}), union([str(), nul()])),
+		/** The page sends these closed turns by itself now, as its message with this id: that one counts as spoken. */
+		sends: method(obj({ request: Request, turns: arr(int({ min: 0 }), { max: 200 }) })),
 		/**
 		 * A sentence as sound (a WAV); null once `quiet` stopped it, and after a message the caller didn't speak unless the
 		 * settings say every answer.
