@@ -183,7 +183,7 @@ it("answers a removal that fails halfway without an error of its own, and says w
 			const one = await ctx.get(VieneuVoice, {});
 			assert.equal(await one.remove({}, ctx), null);
 			const files = await until(one.files, (now) => now?.failure === "left", within("the failure", ctx));
-			assert.deepEqual([files?.state, files?.left], ["absent", true]);
+			assert.deepEqual(files, { state: "absent", failure: "left", left: true, progress: null });
 		});
 	} finally {
 		await chmod(home, 0o700);
