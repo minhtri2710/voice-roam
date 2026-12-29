@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
-import { SPEAK_MS, Vieneu } from "../engine.ts";
+import { envOf, SPEAK_MS, Vieneu } from "../engine.ts";
 import { type Parts, partsFor, VERSION } from "../files.ts";
 import { putProgram, silence } from "./stand-in.node.ts";
 
@@ -198,6 +198,18 @@ it("speaks: fixed arguments without the text, only three variables, and nothing 
 	// The shell of the stand-in and macOS add their own.
 	const own = names.filter((name) => name !== "" && !/^(PWD|OLDPWD|SHLVL|_|__CF.*)$/.test(name));
 	assert.deepEqual(own.sort(), ["HOME", "PATH", "TMPDIR"]);
+	const windows = {
+		SystemRoot: "C:\\Windows",
+		USERPROFILE: "C:\\Users\\a",
+		TEMP: "C:\\t",
+		TMP: "C:\\t",
+		OTHER: "secret",
+	};
+	const always = { HOME: "own", PATH: "/usr/bin:/bin", TMPDIR: "own" };
+	for (const platform of ["darwin", "linux"]) assert.deepEqual(envOf(platform, "own", windows), always);
+	const more = { SystemRoot: windows.SystemRoot, USERPROFILE: windows.USERPROFILE, TEMP: "own", TMP: "own" };
+	assert.deepEqual(envOf("win32", "own", windows), { ...always, ...more });
+	assert.deepEqual(envOf("win32", "own", {}), always, "only what is set");
 	assert.deepEqual(await left(), [VERSION]);
 	await one.say("", TEXT);
 	assert.doesNotMatch(await read("args"), / -v /, "the program's own first choice");
