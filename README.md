@@ -10,15 +10,16 @@ Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It
   missing on the machine, such as macOS or a speech model.
 - **A microphone in the message box** of every session, for who may send there, and only one on a page. Without a hearing
   engine there is none. Talk live sends by itself after a pause and warns of that once in each session, on each device.
-- **Reading aloud:** only answers to what the reader spoke, or every answer if the settings say so. What was spoken is told by
-  comparing a message with what the server wrote down for the same person in the same session: at least half of those words have
-  to be in it. What was written down counts for one message, then it is used up. This is kept in memory only, so after a restart
-  nothing counts as spoken. People who may only read a session have no message box there, and so far nothing is read to them on
-  the page; the server would allow it.
+- **Reading aloud:** only answers to what the reader spoke, or every answer if the settings say so. What Talk live sends carries a
+  mark and always counts as spoken. Dictated text that a person sends is told by comparing the message with what the server wrote
+  down for the same person in the same session: at least half of those words have to be in it, and they count for one message.
+  Both are kept in memory only, so after a restart nothing counts as spoken. People who may only read a session have no message
+  box there, and so far nothing is read to them on the page; the server would allow it.
 - **While somebody talks live:** with headphones the microphone runs without the browser's echo canceller, which can swallow the
   own voice while an answer plays. Headphones are known by the name of the default output, which not every browser tells; without
-  a name the canceller stays on. What the agent writes before a tool call is read at once. And the session's agent is asked for
-  short spoken answers, which then holds for everyone in that session, if answers are read aloud.
+  a name the canceller stays on. What the agent writes before a tool call is read at once. And the agent is asked for
+  short spoken answers to what Talk live sent, if answers are read aloud, also when the talk ends before the answer. As soon as
+  a typed message or anything else is part of what it answers, it isn't.
 - **English and Vietnamese** on the page. Only a technical detail macOS gives with a failure stays as it comes.
 - **Speech on the server,** copied from Bots: macOS's own recognizer and voices, and Hex if an Admin of this Pi chooses it.
   Only people use it. Hearing answers needs the right to read the session, dictating and talking live the right to send there.

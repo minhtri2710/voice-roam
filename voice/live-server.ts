@@ -58,6 +58,8 @@ export function serveLiveVoice(
 			let turn: Uint8Array[] | undefined;
 			let last: Uint8Array[] = [];
 			let saying: Said | undefined;
+			/** What was said since it began, by turn, until it is sent. */
+			const sayings = new Map<number, Said>();
 			const ended = self.writable<End | null>(null);
 			let helper: LiveHelper | undefined;
 			let begun: symbol | undefined;
@@ -150,6 +152,7 @@ export function serveLiveVoice(
 						running.set(key, taken);
 						tell(key);
 						ended.set(null);
+						sayings.clear();
 						begun = mine;
 						spoken = language;
 						try {
@@ -193,6 +196,7 @@ export function serveLiveVoice(
 					const closed = await closing;
 					await allowed();
 					saying = said.add(key, session, closed.text);
+					if (saying !== undefined) sayings.set(closed.turn, saying);
 					return closed;
 				},
 				hex: (_args, ctx) =>
@@ -209,6 +213,12 @@ export function serveLiveVoice(
 						if (text !== undefined) said.heardAs(one, text);
 						return text ?? null;
 					}, ctx),
+				sends: async ({ request, turns }) => {
+					const theirs = turns.flatMap((turn) => sayings.get(turn) ?? []);
+					for (const turn of turns) sayings.delete(turn);
+					said.sends(key, session, request, theirs);
+					return null;
+				},
 				say: async ({ text }, ctx) => {
 					await allowed();
 					const caller = callerOfPrincipal(principal);
