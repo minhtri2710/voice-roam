@@ -21,7 +21,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	DESKTOP,
@@ -32,7 +32,6 @@ import {
 	PHONE,
 	SHOTS,
 	TEST_MODEL_PROVIDER,
-	testModelProvider,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SettingsKind } from "../../contract.ts";
@@ -190,17 +189,21 @@ before(async () => {
 			if ((error as { code?: string }).code !== "ETIMEDOUT" || tries === 5) throw error;
 		}
 	said = (await readFile(file)).toString("base64");
-	// Pi's test model, writing as slowly as a real one.
+	// Pi's test model, writing as slowly as a real one. Its own name is reserved for Pi's plugins.
 	const model = join(folder, "model");
 	await cp(TEST_MODEL_PROVIDER, model, { recursive: true });
 	await symlink(join(ROOT, "node_modules"), join(folder, "node_modules"));
-	const worker = await readFile(join(model, "worker.ts"), "utf8");
-	const fast = "fauxProvider({ provider: FAUX_PROVIDER })";
-	assert.equal(worker.split(fast).length, 2);
-	await writeFile(
-		join(model, "worker.ts"),
-		worker.replace(fast, "fauxProvider({ provider: FAUX_PROVIDER, tokensPerSecond: 9 })"),
-	);
+	const slow = "fauxProvider({ provider: FAUX_PROVIDER, tokensPerSecond: 9 })";
+	for (const [name, from, to] of [
+		["plugin.json", '"pi.test-model-provider"', '"beowulf.slow-model", "version": "0.0.0"'],
+		["contract.ts", 'plugin("pi.test-model-provider")', 'plugin("beowulf.slow-model")'],
+		["worker.ts", "fauxProvider({ provider: FAUX_PROVIDER })", slow],
+	] as const) {
+		const text = await readFile(join(model, name), "utf8");
+		assert.equal(text.split(from).length, 2, name);
+		await writeFile(join(model, name), text.replace(from, to));
+	}
+	const { FauxModelProvider } = await import(join(model, "contract.ts"));
 	p = await openPage({ plugins: [model], as: owner, viewport: DESKTOP, ownServer: "it changes plugins" }, context);
 	const voice = join(p.server.userRoot, "voice");
 	await cp(ROOT, voice, {
@@ -224,11 +227,13 @@ before(async () => {
 	const by = { kind: "person", person: p.as.person } as const;
 	pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 	const session = async (name: string, script: readonly string[]) => {
-		const provider = await testModelProvider(p.server, { workspace: pi, by: p.as, script, name }, context);
 		return asServer(async (ctx) => {
-			const input = { model: { provider, model: ids.model("faux-1"), thinking: "off" } } as const;
-			const made = { workspace: pi, name, input, by };
-			return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace);
+			const things = await ctx.get(Things, {});
+			const its = { workspace: pi, name: `${name}'s model`, input: { script }, by } as never;
+			const { thing: provider } = await makeThing(things, FauxModelProvider, its, ctx);
+			const input = { model: { provider, model: ids.model("faux-1"), thinking: "off" } };
+			const made = { workspace: pi, name, input, by } as never;
+			return sessionOf((await makeWorkspace(things, SessionWorkspace, made, ctx)).workspace);
 		});
 	};
 	sessions = {
