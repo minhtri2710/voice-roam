@@ -15,7 +15,7 @@ const AT_ONCE = 2;
 const FETCH_MS = 60 * 60_000;
 const START_MS = 20_000;
 const MB = 1_000_000;
-const TEMPORARY = "tmp-";
+const TEMPORARY = "vieneu-tmp-";
 const MODEL = "models/vieneu-tts-v3-turbo/gguf/vieneu-v3-turbo-q8_0.gguf";
 const WORDS = "models/sea_g2p.bin";
 const SPEAKERS = "assets/voices_v3_turbo.json";
@@ -63,7 +63,8 @@ function run(file: string, args: readonly string[], { folder, timeoutMs, text, s
 	child.stdout.setEncoding("utf8").on("data", (more: string) => {
 		printed += more;
 	});
-	child.on("error", reject);
+	// Ended from here, it may still write for a moment: its folder is removed only once it is gone.
+	child.on("error", (error) => (child.pid === undefined ? reject(error) : child.once("exit", () => reject(error))));
 	child.on("close", (code) => (code === 0 ? resolve(printed) : reject(new Error(`it ended with ${code}`))));
 	// It may end before it has read all.
 	child.stdin.on("error", () => {});

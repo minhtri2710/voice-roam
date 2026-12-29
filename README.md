@@ -42,8 +42,12 @@ while a page is open, that page logs one error (`registry_undeclared`), as Bots'
 
 Hearing and speaking need macOS on the machine Pi runs on; hearing needs macOS 26 and Apple's Command Line Tools. Elsewhere
 the server says that there is no voice, unless VieNeu reads Vietnamese: it has programs for macOS and Linux (arm64 and x64) and
-Windows (x64). Without macOS nothing can stand in for it. All was tried on one Mac with an M1 Max only. Linux and Windows are
-untried.
+Windows (x64). Without macOS nothing can stand in for it. All was tried on one Mac with an M1 Max only. VieNeu's programs for
+Macs with Intel, Linux and Windows were never run: only their checksums and the lists of what is in them were compared.
+
+On a Mac VieNeu gets the text through its input. On Linux and Windows it gets it in a temporary file in Voice's own folder in
+Pi's cache, which is deleted after each answer, also after a failure or the time limit. What a crash of the server left there is
+deleted at the next start.
 
 ## Development
 
