@@ -24,6 +24,12 @@ Speech for the sessions of [Pi Roam](https://pi.dev), as a plugin of its own. It
 - **Speech on the server,** copied from Bots: macOS's own recognizer and voices, and Hex if an Admin of this Pi chooses it.
   Only people use it. Hearing answers needs the right to read the session, dictating and talking live the right to send there.
   The server checks this, not only the page.
+- **VieNeu, a Vietnamese voice to fetch:** an Admin of this Pi can have [VieNeu-TTS-Rust](https://github.com/vuisme/VieNeu-TTS-Rust)
+  0.2.8, its q8 model and a word list fetched from GitHub and Hugging Face, about 265 MB, all under Apache-2.0, and remove them
+  again. None of it is in this repository. Whether all the people whose voices it imitates agreed is disputed; the settings say so
+  before anything is fetched. Each file has a fixed address, size and SHA-256, and anything else is refused. The Admin chooses
+  the voice and its speaker for the whole Pi, after a short sample. It reads finished Vietnamese answers on the machine Pi runs
+  on; when it is missing, fails or takes over 15 s, macOS reads and the page says so. Talk live still speaks with Linh.
 - **Taking over from Bots:** an Admin of this Pi can have Bots' listening, speaking and language of every place copied, and the
   choice of Hex. If one place can't be copied, Voice doesn't take over and names it; what was copied before it stays in Voice's
   settings, and asking again copies all anew. Nothing changes in Bots, and later changes don't flow back to it.
@@ -34,8 +40,10 @@ while a page is open, that page logs one error (`registry_undeclared`), as Bots'
 
 ## Systems
 
-Hearing and speaking need macOS on the machine Pi runs on; hearing needs macOS 26 and Apple's Command Line Tools. Elsewhere the
-server says that there is no voice. It was tried on one Mac with an M1 Max only. Linux and Windows are untried.
+Hearing and speaking need macOS on the machine Pi runs on; hearing needs macOS 26 and Apple's Command Line Tools. Elsewhere
+the server says that there is no voice, unless VieNeu reads Vietnamese: it has programs for macOS and Linux (arm64 and x64) and
+Windows (x64). Without macOS nothing can stand in for it. All was tried on one Mac with an M1 Max only. Linux and Windows are
+untried.
 
 ## Development
 
@@ -48,6 +56,6 @@ npm test
 
 `test/takeover.test.ts` also runs beside real Bots when `BOTS_OLD` and `BOTS_NEW` name folders of a Bots before and after it
 could step aside. `test/page.test.ts` and `voice/test/browser.test.ts` need both and a browser; their heads say how to run
-them. The folder `voice/` comes from Bots; the commit that copied it names the commit it was copied from.
+them. `vieneu/test/settings.test.tsx` needs a browser too. Its tests use a stand-in for VieNeu and fetch nothing. The folder `voice/` comes from Bots; the commit that copied it names the commit it was copied from.
 
 MIT, see `LICENSE` and `THIRD_PARTY_NOTICES.md`.

@@ -11,6 +11,8 @@
 - Added: Talk live runs without the echo canceller on headphones, reads what the agent writes before a tool call at once, and asks
   for short spoken answers to what it sent.
 - Added: Talk live warns once in each session that it sends by itself.
+- Added: an Admin of this Pi can fetch VieNeu, a Vietnamese voice, choose its speaker after a sample, and remove it. It reads
+  finished answers; when it can't, macOS reads and the page says so.
 - Added: Voice does no speech beside Bots before it has taken over, and none beside a Bots that can't step aside.
 - Added: an Admin of this Pi can have the voice settings of Bots copied. If one place fails, Voice doesn't take over and
   names it.
