@@ -12,7 +12,8 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerOfPrincipal, ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { peopleOnly } from "../src/people.ts";
-import { settingsAt } from "../src/places.ts";
+import { settingsAt, silent } from "../src/places.ts";
+import { isOurs } from "../takeover/here.ts";
 import { type LIVE_ENDS, LiveVoice, LOST_MS } from "./live-contract.ts";
 import { LiveHelper } from "./live-helper.ts";
 import { messages } from "./messages.ts";
@@ -106,7 +107,8 @@ export function serveLiveVoice(
 			const voiceOf = async (root: Ctx<PiRoamPrincipal>) => {
 				const { answer } = await root.get(SessionAccess, { session, callerKey: key });
 				if (!answer.value?.ticks.includes("send")) throw invalid("args", "voice: there is no such session here");
-				return await settingsAt(session as unknown as WorkspaceId, root);
+				const settings = await settingsAt(session as unknown as WorkspaceId, root);
+				return (await isOurs(runtime.value, root)) ? settings : silent(settings);
 			};
 			/** Looks anew, in the order asked, before anything is heard or told: it ends once the person may not talk here. */
 			const allowed = () => {

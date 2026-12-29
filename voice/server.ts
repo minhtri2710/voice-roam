@@ -24,7 +24,8 @@ import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { type Settings, SettingsKind } from "../contract.ts";
 import { voicePlugin } from "../plugin.ts";
 import { peopleOnly } from "../src/people.ts";
-import { settingsAt } from "../src/places.ts";
+import { settingsAt, silent } from "../src/places.ts";
+import { isOurs } from "../takeover/here.ts";
 import { Voice } from "./contract.ts";
 import { serveLiveVoice } from "./live-server.ts";
 import { messages } from "./messages.ts";
@@ -85,8 +86,9 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 				runtime.value.host.root(async (root) => {
 					const { answer } = await root.get(SessionAccess, { session, callerKey: callerKeyOf(caller) });
 					if (!answer.value?.ticks.includes("read")) throw invalid("args", "voice: there is no such session here");
+					const settings = await settingsAt(session as unknown as WorkspaceId, root);
 					return act(
-						await settingsAt(session as unknown as WorkspaceId, root),
+						(await isOurs(runtime.value, root)) ? settings : silent(settings),
 						root,
 						answer.value.ticks.includes("send"),
 					);

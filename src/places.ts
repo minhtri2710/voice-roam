@@ -19,6 +19,9 @@ export async function settingsRows(workspace: WorkspaceId, ctx: Call) {
 	return all;
 }
 
+/** Without speech: where it is not Voice's to do, whatever is chosen. */
+export const silent = (settings: Settings): Settings => ({ ...settings, listen: false, speak: false });
+
 /** Where they are disabled, voice is off. */
 export async function settingsAt(workspace: WorkspaceId, ctx: Call): Promise<Settings> {
 	const row = (await settingsRows(workspace, ctx)).findLast(({ hidden }) => !hidden);

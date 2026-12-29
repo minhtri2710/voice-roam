@@ -1,17 +1,11 @@
 // Taking over from Bots: copies its voice settings into Voice's own, then remembers that Voice does speech now.
 import {
-	bool,
 	type Caller,
 	callerKeyOf,
 	type FacetHost,
 	idOf,
 	invalid,
-	method,
-	obj,
 	type PiRoamPrincipal,
-	queries,
-	query,
-	str,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -21,24 +15,10 @@ import { voicePlugin } from "../plugin.ts";
 import { peopleOnly } from "../src/people.ts";
 import { type Call, settingsAt, settingsRows } from "../src/places.ts";
 import { HearingStore } from "../voice/store.ts";
-import { BOTS, BotsVoice, BotsVoiceSettings } from "./bots.ts";
-import { type BOTS_HERE, Takeover } from "./contract.ts";
+import { BotsVoice, BotsVoiceSettings } from "./bots.ts";
+import { Takeover } from "./contract.ts";
+import { botsHere, LOOK_MS, serveTakeoverStore, TakeoverStore } from "./here.ts";
 import { messages } from "./messages.ts";
-
-/** Bots answers at once where it can. Shorter than the 5 s after which Pi reports a wait for what isn't there. */
-const LOOK_MS = 2_000;
-
-/** One row, none before Voice took over. */
-const Taken = voicePlugin.table("takeover", {
-	version: 1,
-	columns: { place: str(), taken: bool() },
-	key: ["place"],
-});
-const TakeoverStore = voicePlugin.local("takeover-store", {
-	version: 1,
-	params: {},
-	members: { taken: queries(bool(), { now: obj({}) }), take: method() },
-});
 
 type Place = {
 	workspace: WorkspaceId;
@@ -75,21 +55,7 @@ async function copy({ workspace, voice }: Place, root: Call): Promise<void> {
 }
 
 export function serveTakeover(host: FacetHost<PiRoamPrincipal>): void {
-	host.serve(TakeoverStore, (_params, self) => {
-		const rows = self.table(Taken);
-		return {
-			taken: self.queries(
-				rows,
-				{ map: ({ taken }) => taken, reads: ["taken"] },
-				{ now: (_args: Record<never, never>) => query(Taken) },
-			),
-			take: (ctx) =>
-				self.tx(async (tx) => {
-					tx.put(rows, { place: "pi", taken: true });
-					return null;
-				}, ctx),
-		};
-	});
+	serveTakeoverStore(host);
 	/** The takeover under way: a second press waits for its end. */
 	let taking: Promise<{ failed: { workspace: WorkspaceId; name: string } | null }> | undefined;
 	host.serve(
@@ -101,20 +67,9 @@ export function serveTakeover(host: FacetHost<PiRoamPrincipal>): void {
 			const hearing = self.get(HearingStore, {});
 			const rows = self.liveQuery(store.taken.now, {}, { first: 1 });
 			const isTaken = () => rows.value.rows[0] === true;
-			/** Bots' settings; undefined where it can't tell them. */
-			const settingsOf = (ctx: Call) =>
-				ctx.get(BotsVoiceSettings, {}, { readyTimeout: LOOK_MS }).catch(() => {
-					ctx.abortSignal?.throwIfAborted();
-					return undefined;
-				});
-			const bots = async (ctx: Call): Promise<(typeof BOTS_HERE)[number]> => {
-				const running = runtime.value.plugins.rows().applied().kinds.server ?? [];
-				if (!running.some(({ name }) => name === BOTS)) return "none";
-				return (await settingsOf(ctx)) === undefined ? "old" : "new";
-			};
 			const admin = (ctx: Call) => runtime.value.host.root((root) => isAdmin(caller, root), ctx);
 			const takeNow = async (ctx: Call) => {
-				const here = await bots(ctx);
+				const here = await botsHere(runtime.value, ctx);
 				if (here !== "new")
 					throw invalid("args", `voice: Bots is ${here}`, {
 						message: messages.message(here === "none" ? "noBots" : "oldBots"),
@@ -145,7 +100,7 @@ export function serveTakeover(host: FacetHost<PiRoamPrincipal>): void {
 						},
 					]) => taken ?? false,
 				),
-				look: async (_args, ctx) => ({ bots: await bots(ctx), mayTake: await admin(ctx) }),
+				look: async (_args, ctx) => ({ bots: await botsHere(runtime.value, ctx), mayTake: await admin(ctx) }),
 				take: async (_args, ctx) => {
 					if (!(await admin(ctx)))
 						throw invalid("args", "voice: only an Admin of this Pi may do this", {

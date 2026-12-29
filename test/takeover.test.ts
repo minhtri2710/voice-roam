@@ -23,7 +23,9 @@ import { FIRST_SETTINGS, type Settings, SettingsKind } from "../contract.ts";
 import { settingsAt, settingsRows } from "../src/places.ts";
 import { Takeover } from "../takeover/contract.ts";
 import { Voice } from "../voice/contract.ts";
-import { standInBots, told } from "./bots.ts";
+import { LiveVoice } from "../voice/live-contract.ts";
+import { RATE, wavOf } from "../voice/wav.ts";
+import { changeBots, standInBots, told } from "./bots.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -225,6 +227,61 @@ it("knows Bots as none while it is turned off", async () => {
 		assert.equal((await look()).bots, "none");
 		await turn(true);
 		assert.equal((await look()).bots, "new");
+	} finally {
+		await t.close(context);
+	}
+});
+
+it("does no speech beside a Bots that can't step aside or before the takeover is whole", async () => {
+	const { t, owner, pi, as, asServer, place, take } = await open();
+	const bots = join(t.userRoot, "bots");
+	try {
+		const session = sessionOf(await place("Fresh"));
+		const thing = await asServer((ctx) => seeded(SettingsKind.name, ctx));
+		await as(owner, async (ctx) =>
+			withTicks(await ctx.get(SettingsKind.contract, { workspace: pi, thing }), "edit")!.set(
+				{ listen: true, speak: true },
+				ctx,
+			),
+		);
+		const does = (is: boolean, why: string) =>
+			as(owner, async (ctx) => {
+				const voice = await ctx.get(Voice, {});
+				const { listen, speak } = await voice.check({ session }, ctx);
+				assert.deepEqual([listen !== "off", speak !== "off"], [is, is], why);
+				const isOff = (act: Promise<unknown>) =>
+					act.then(
+						() => false,
+						(error) => /voice is off/.test(String(error)),
+					);
+				const audio = wavOf(new Float32Array(RATE));
+				assert.equal(await isOff(voice.transcribe({ session, audio }, ctx)), !is, `${why}: dictates`);
+				assert.equal(await isOff(voice.speak({ session, after: 0 as never }, ctx)), !is, `${why}: reads`);
+				if (is) return;
+				const live = await ctx.get(LiveVoice, { session, tab: "one" });
+				assert.equal(await live.can({}, ctx), false, why);
+				await assert.rejects(live.begin({ names: [] }, ctx), /voice is off/, why);
+			});
+		await does(true, "no Bots");
+		await standInBots(bots, "old");
+		await t.apply(context);
+		await does(false, "an old Bots");
+		await changeBots(bots, "new");
+		await t.apply(context);
+		await does(false, "not taken over");
+		told.hex = false;
+		told.places = [
+			{ workspace: pi, name: "Pi", voice: VI },
+			{ workspace: "01a2c0a5-c53f-7022-b9a7-dc4c45d02899", name: "Gone", voice: VI },
+		];
+		assert.notEqual((await take()).failed, null);
+		await does(false, "a takeover that failed halfway");
+		told.places.splice(1, 1);
+		assert.deepEqual(await take(), { failed: null });
+		await does(true, "taken over");
+		await changeBots(bots, "old");
+		await t.apply(context);
+		await does(false, "Bots set back");
 	} finally {
 		await t.close(context);
 	}

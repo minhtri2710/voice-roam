@@ -25,12 +25,21 @@ export default defineFacet((host) => {
 });
 `;
 
-export async function standInBots(plugin: string): Promise<void> {
+/** One from before Bots could step aside. */
+const OLD = `import { defineFacet } from "@earendil-works/pi-roam/v1";
+export default defineFacet(() => {});
+`;
+
+/** Writes only what it runs: for a folder that has the rest. */
+export const changeBots = (plugin: string, kind: "old" | "new") =>
+	writeFile(join(plugin, "server.ts"), kind === "old" ? OLD : SERVER);
+
+export async function standInBots(plugin: string, kind: "old" | "new" = "new"): Promise<void> {
 	await mkdir(plugin, { recursive: true });
 	await symlink(join(ROOT, "node_modules"), join(plugin, "node_modules"));
 	await copyFile(join(ROOT, "takeover", "bots.ts"), join(plugin, "bots.ts"));
 	const about = { name: "beowulf.bots", version: "0.0.1", title: "Bots", description: "A stand-in for a test." };
 	await writeFile(join(plugin, "plugin.json"), JSON.stringify(about));
 	await writeFile(join(plugin, "package.json"), JSON.stringify({ name: "bots", private: true, type: "module" }));
-	await writeFile(join(plugin, "server.ts"), SERVER);
+	await changeBots(plugin, kind);
 }
