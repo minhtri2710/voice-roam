@@ -218,6 +218,7 @@ export function useLive(of: LiveOf) {
 	}, [isOn, view, id, done, partial, closed, busy, newest, asked]);
 	// Before the end: words that come with it go into the box too.
 	const words = held?.data.words;
+	const instead = held?.data.instead ?? undefined;
 	useEffect(() => {
 		if (words !== undefined) now.current?.mode?.heard(words);
 	}, [words]);
@@ -263,7 +264,7 @@ export function useLive(of: LiveOf) {
 		talking: held?.data.talking === true || connection !== "connected" || isHushed,
 		shown,
 		/** Who reads in place of VieNeu in this talk, once it couldn't. */
-		instead: isOn ? (held?.data.instead ?? undefined) : undefined,
+		instead: isOn ? instead : undefined,
 		ended,
 		start,
 		end: () => {
