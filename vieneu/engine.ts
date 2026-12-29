@@ -2,11 +2,12 @@
 // arguments, never a shell, and gets no text as an argument. What it prints as errors is dropped: it may hold paths.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createReadStream, existsSync } from "node:fs";
+import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { FAILURES, Files, Speaker } from "./contract.ts";
-import { type Part, type Parts, VERSION } from "./files.ts";
+import { type Content, type Part, type Parts, VERSION } from "./files.ts";
 
 /** Slower than this, macOS reads. */
 export const SPEAK_MS = 15_000;
@@ -55,7 +56,7 @@ export function envOf(platform: string, folder: string, here: NodeJS.ProcessEnv 
 	if (platform !== "win32") return env;
 	for (const name of ["SystemRoot", "USERPROFILE", "TEMP", "TMP"]) {
 		const value = here[name];
-		if (value !== undefined) env[name] = name === "TEMP" || name === "TMP" ? folder : value;
+		if (value !== undefined) env[name] = name === "SystemRoot" ? value : folder;
 	}
 	return env;
 }
@@ -101,6 +102,15 @@ export class Vieneu {
 	#fetching: { readonly stop: AbortController; readonly over: Promise<void> } | undefined;
 	#speakers: Promise<Speaker[]> | undefined;
 	#speaking = 0;
+	/** What a server that was cut off left behind. */
+	#leftovers: Promise<string[]> | undefined;
+	/** Whether its files are what this version knows; undefined until they were compared. */
+	#isWhole: boolean | undefined;
+	#checking: Promise<void> | undefined;
+	#removing: Promise<void> | undefined;
+	/** Ends what runs, for a removal. */
+	#stop = new AbortController();
+	readonly #running = new Set<Promise<unknown>>();
 
 	constructor(place: Place, folder: string) {
 		this.#place = place;
@@ -112,8 +122,13 @@ export class Vieneu {
 	/** Removes what a server that was cut off left behind. All it does ends with `live`. */
 	async open(live: AbortSignal | undefined): Promise<void> {
 		this.#live = live;
-		for (const name of await readdir(this.#folder).catch(() => []))
-			if (name.startsWith(TEMPORARY)) await rm(join(this.#folder, name), { recursive: true, force: true });
+		// Called again, it leaves alone what was begun since.
+		this.#leftovers ??= readdir(this.#folder).catch(() => []);
+		for (const name of await this.#leftovers)
+			if (name.startsWith(TEMPORARY))
+				await rm(join(this.#folder, name), { recursive: true, force: true }).catch(() => {});
+		// Nobody waits for it: it reads all of the files.
+		void this.check();
 	}
 
 	/** Calls `tell` at each change of `files`, until the answer is called. */
@@ -129,22 +144,29 @@ export class Vieneu {
 				: this.#progress !== null
 					? "fetching"
 					: // A program that cleans up may empty the cache folder while the server runs.
-						[this.#program, MODEL, WORDS, SPEAKERS].every((name) => existsSync(join(this.#home, name)))
+						this.#removing === undefined &&
+							this.#isWhole !== false &&
+							this.#names.every((name) => existsSync(join(this.#home, name)))
 						? "ready"
 						: "absent";
-		return { state, failure: state === "absent" ? this.#failure : null, progress: this.#progress };
+		return { state, failure: this.#failure, left: existsSync(this.#home), progress: this.#progress };
+	}
+
+	get #names(): string[] {
+		return [this.#program, MODEL, WORDS, SPEAKERS];
 	}
 
 	get mb(): number {
 		const { parts } = this.#place;
-		return parts === undefined ? 0 : Math.round(Object.values(parts).reduce((sum, { bytes }) => sum + bytes, 0) / MB);
+		return parts === undefined ? 0 : Math.round((parts.program.bytes + parts.model.bytes + parts.words.bytes) / MB);
 	}
 
 	/** Ends once it is there or couldn't be got; `files` tells which. */
 	fetch(): Promise<void> {
 		const { parts } = this.#place;
 		if (this.#fetching !== undefined) return this.#fetching.over;
-		if (parts === undefined || this.files.state !== "absent") return Promise.resolve();
+		if (parts === undefined || this.#removing !== undefined || this.files.state !== "absent")
+			return Promise.resolve();
 		const stop = new AbortController();
 		this.#failure = null;
 		this.#at("program", 0, parts.program.bytes);
@@ -161,29 +183,96 @@ export class Vieneu {
 		return over;
 	}
 
-	async remove(): Promise<void> {
+	/** Compares its files once, as the program doesn't notice a damaged model and reads wrong sound. */
+	async check(): Promise<boolean> {
+		const { parts } = this.#place;
+		if (parts === undefined || this.files.state !== "ready") return false;
+		if (this.#isWhole === undefined) {
+			this.#checking ??= this.#compared(parts, anyOf([this.#stop.signal, this.#live]))
+				.then(
+					(is) => {
+						this.#isWhole = is;
+						if (!is) this.#failure = "changed";
+					},
+					// Ended, or not to be read just now: the next one looks again.
+					() => {},
+				)
+				.then(() => {
+					this.#checking = undefined;
+					this.#tell();
+				});
+			await this.#checking;
+		}
+		return this.#isWhole === true && this.files.state === "ready";
+	}
+
+	async #compared(parts: Parts, signal: AbortSignal): Promise<boolean> {
+		const known: Readonly<Record<string, Content>> = {
+			[this.#program]: parts.program.inside,
+			[SPEAKERS]: parts.speakers,
+			[WORDS]: parts.words,
+			[MODEL]: parts.model,
+		};
+		for (const [name, { bytes, sha256 }] of Object.entries(known)) {
+			const file = join(this.#home, name);
+			if ((await stat(file)).size !== bytes) return false;
+			const hash = createHash("sha256");
+			await pipeline(createReadStream(file), hash, { signal });
+			if (hash.digest("hex") !== sha256) return false;
+		}
+		return true;
+	}
+
+	/** Also ends what is fetched or runs. `files` tells whether something is left. */
+	remove(): Promise<void> {
+		this.#removing ??= this.#removed().then(() => {
+			this.#removing = undefined;
+			this.#tell();
+		});
+		return this.#removing;
+	}
+
+	async #removed(): Promise<void> {
 		this.#fetching?.stop.abort();
-		await this.#fetching?.over;
-		await rm(this.#home, { recursive: true, force: true });
-		this.#speakers = undefined;
-		this.#failure = null;
-		this.#tell();
+		this.#stop.abort();
+		// Windows deletes no program that runs.
+		await Promise.allSettled([this.#fetching?.over, this.#checking, ...this.#running]);
+		this.#failure = await rm(this.#home, { recursive: true, force: true, maxRetries: 3 }).then(
+			() => null,
+			() => "left" as const,
+		);
+		[this.#isWhole, this.#speakers] = [undefined, undefined];
+		this.#stop = new AbortController();
 	}
 
 	speakers(): Promise<Speaker[]> {
-		this.#speakers ??= this.#temporary((folder) => this.#speakersOf(this.#home, folder)).catch((error) => {
+		this.#speakers ??= this.#listed().catch((error) => {
 			this.#speakers = undefined;
 			throw error;
 		});
 		return this.#speakers;
 	}
 
-	/** A WAV; undefined when it is missing, slow, busy or fails, for the caller to ask macOS. */
-	async say(speaker: string, text: string, signal?: AbortSignal): Promise<Uint8Array | undefined> {
+	async #listed(): Promise<Speaker[]> {
+		if (!(await this.check())) throw new Failure("changed");
+		return this.#during((folder) => this.#speakersOf(this.#home, folder, this.#stop.signal));
+	}
+
+	/** A WAV; undefined when it is missing, not compared yet, slow, busy or fails, for the caller to ask macOS. */
+	async say(
+		speaker: string,
+		text: string,
+		signal?: AbortSignal,
+		timeoutMs = SPEAK_MS,
+	): Promise<Uint8Array | undefined> {
 		if (this.files.state !== "ready" || this.#speaking >= AT_ONCE) return undefined;
+		if (this.#isWhole === undefined) {
+			void this.check();
+			return undefined;
+		}
 		this.#speaking++;
 		try {
-			return await this.#temporary(async (folder) => {
+			return await this.#during(async (folder) => {
 				const [sound, words] = [join(folder, "answer.wav"), join(folder, "answer.txt")];
 				// Node's pipe is a socket, which Linux can't open by a name, and Windows has no such name.
 				const byPipe = this.#place.platform === "darwin";
@@ -193,9 +282,9 @@ export class Vieneu {
 				await run(join(this.#home, this.#program), args, {
 					platform: this.#place.platform,
 					folder,
-					timeoutMs: SPEAK_MS,
+					timeoutMs,
 					text: byPipe ? text : undefined,
-					signals: [signal, this.#live],
+					signals: [signal, this.#live, this.#stop.signal],
 				});
 				return new Uint8Array(await readFile(sound));
 			});
@@ -204,6 +293,17 @@ export class Vieneu {
 			return undefined;
 		} finally {
 			this.#speaking--;
+		}
+	}
+
+	/** A call that a removal ends and waits for. */
+	async #during<A>(act: (folder: string) => Promise<A>): Promise<A> {
+		const running = this.#temporary(act);
+		this.#running.add(running);
+		try {
+			return await running;
+		} finally {
+			this.#running.delete(running);
 		}
 	}
 
@@ -231,10 +331,16 @@ export class Vieneu {
 			const inner = join(unpacked, basename(archive).replace(/\.(tar\.gz|zip)$/, ""));
 			const from = existsSync(inner) ? inner : unpacked;
 			for (const name of [this.#program, SPEAKERS]) await rename(join(from, name), join(home, name));
-			await this.#speakersOf(home, folder).catch(failed("start"));
+			await this.#speakersOf(home, folder, signal).catch(failed("start"));
+			// Else a power cut could leave the folder in place with files that aren't whole.
+			for (const name of this.#names) {
+				const file = await open(join(home, name), "r+");
+				await file.sync().finally(() => file.close());
+			}
 			signal.throwIfAborted();
 			await rm(this.#home, { recursive: true, force: true });
 			await rename(home, this.#home);
+			[this.#isWhole, this.#speakers] = [true, undefined];
 		});
 	}
 
@@ -263,12 +369,12 @@ export class Vieneu {
 		if (done !== bytes || hash.digest("hex") !== sha256) throw new Failure("changed");
 	}
 
-	async #speakersOf(home: string, folder: string): Promise<Speaker[]> {
+	async #speakersOf(home: string, folder: string, signal: AbortSignal): Promise<Speaker[]> {
 		const printed = await run(join(home, this.#program), ["voices", "--model", "q8", "--json"], {
 			platform: this.#place.platform,
 			folder,
 			timeoutMs: START_MS,
-			signals: [this.#live],
+			signals: [this.#live, signal],
 		});
 		return (JSON.parse(printed) as Printed).presets.map(({ id, name, gender, region, is_default }) => ({
 			id,

@@ -128,12 +128,12 @@ function Rows({ onMoves }: { readonly onMoves: () => void }) {
 				</RowNote>
 			)}
 			{files.failure === null ? null : <ErrorLine text={t(files.failure)} />}
-			{mayChange && (isReady || state === "fetching") ? (
+			{mayChange && (state === "fetching" || files.left) ? (
 				<RowList>
 					<ActionRow
-						danger={isReady}
+						danger={state !== "fetching"}
 						disabled={action.pending}
-						label={t(isReady ? "remove" : "stop")}
+						label={t(state === "fetching" ? "stop" : "remove")}
 						onChoose={() => {
 							onMoves();
 							void action.run((ctx) => held.plain.remove({}, ctx));
