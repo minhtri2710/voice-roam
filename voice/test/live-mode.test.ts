@@ -1,7 +1,16 @@
 // The turns of the live mode, driven by pieces of sound: a tenth of a second each is its only clock.
 import assert from "node:assert/strict";
 import { beforeEach, it } from "node:test";
-import { type Answer, CANCEL_MS, LiveMode, PAUSE_MS, PIECE_MS, type Ports, SILENCE_MS } from "../live-mode.ts";
+import {
+	type Answer,
+	CANCEL_MS,
+	LiveMode,
+	PAUSE_MS,
+	PIECE_MS,
+	type Ports,
+	SHOWS_MS,
+	SILENCE_MS,
+} from "../live-mode.ts";
 
 const ANSWER = "The build is green. Two jobs run in the Shop project. One question waits for you about the cart.";
 const PAUSE = PAUSE_MS / PIECE_MS;
@@ -509,4 +518,20 @@ it("stops reading at a typed message, not at his own, and reads the answer to it
 	await quiet(5);
 	assert.equal(spoken.at(-1), "It is typed.");
 	assert.ok(!spoken.includes("Nobody hears this."));
+});
+
+it("stops reading at a typed message also after one of his own never showed", async () => {
+	for (const fails of [false, true]) {
+		[sendFails, stopped] = [fails, 0];
+		mode = make({}, { ...NEW, asked: "1" });
+		await says("Check the build");
+		await quiet(PAUSE + CANCEL);
+		// Refused, it isn't waited for at all.
+		if (!fails) await quiet(SHOWS_MS / PIECE_MS);
+		mode.answer({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1" });
+		await quiet(1);
+		assert.deepEqual([stopped, mode.shown.live], [0, "speaking"]);
+		mode.answer({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1 3" });
+		assert.equal(stopped, 1);
+	}
 });

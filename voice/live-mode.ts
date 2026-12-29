@@ -13,6 +13,8 @@ export const SILENCE_MS = 120_000;
 /** How long what was read may still be heard: the room's echo, and macOS's delay in telling words. */
 const TAIL_MS = 300;
 const ECHO_MS = 1_000;
+/** A message sent from here that the conversation doesn't show within this isn't waited for any more. */
+export const SHOWS_MS = 5_000;
 /** Two loud pieces in a row are somebody who speaks; one may be a click. */
 const SPEAKS = 2;
 /** Levels of a sound from 0 to 1. Speech is louder than this, and than three times the noise. */
@@ -103,8 +105,8 @@ export class LiveMode {
 	#knows = false;
 	#awaits = false;
 	#asked = 0;
-	/** Messages of this mode that the conversation doesn't show yet. */
-	#own = 0;
+	/** Messages of this mode that the conversation doesn't show yet, each with the pieces it is still waited for. */
+	#own: { left: number }[] = [];
 	#id = 0;
 	#read = 0;
 	#last = "";
@@ -151,6 +153,7 @@ export class LiveMode {
 	/** A tenth of a second of the microphone. */
 	piece(sound: Float32Array): void {
 		if (this.#over) return;
+		this.#own = this.#own.filter((one) => --one.left > 0);
 		const level = levelOf(sound);
 		// Before it has heard the room for a while, a loud beginning is taken for him, not for noise.
 		const floor = this.#levels.length < ROOM ? 0 : Math.min(level, ...this.#levels);
@@ -207,8 +210,7 @@ export class LiveMode {
 			if (message <= this.#asked) continue;
 			this.#asked = message;
 			// His own words ended the reading before they were sent.
-			if (this.#own > 0) this.#own--;
-			else typed = message;
+			if (this.#own.shift() === undefined) typed = message;
 		}
 		if (typed > 0) this.#hush();
 		if (done !== undefined && id !== this.#id) {
@@ -319,9 +321,10 @@ export class LiveMode {
 		const text = this.#kept;
 		[this.#kept, this.#left, this.#awaits, this.#muted, this.#note] = ["", undefined, true, false, undefined];
 		this.#turn++;
-		this.#own++;
+		const own = { left: SHOWS_MS / PIECE_MS };
+		this.#own.push(own);
 		void this.#ports.send(text).catch(() => {
-			this.#own--;
+			this.#own = this.#own.filter((one) => one !== own);
 			this.#awaits = false;
 			this.#note = "notSent";
 			this.#ports.box(text);
