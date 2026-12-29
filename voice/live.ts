@@ -21,7 +21,7 @@ import { type LiveSound, liveSound } from "./live-sound.ts";
 import { useSummary } from "./summary.ts";
 import type { Language } from "./text.ts";
 
-const FOLLOWED = ["words", "ended", "talking"] as const;
+const FOLLOWED = ["words", "ended", "talking", "instead"] as const;
 const NOTHING = [] as const;
 /** Pieces of sound on their way; more than these, and the connection is too slow to talk over. */
 const UNDER_WAY = 50;
@@ -211,11 +211,11 @@ export function useLive(of: LiveOf) {
 	};
 
 	const isOn = shown !== undefined;
-	const { id, done, partial, closed = false, busy } = answer;
+	const { id, done, partial, closed = false, busy, asked } = answer;
 	useEffect(() => {
-		told.current = isOn && view !== undefined ? { id, done, partial, closed, busy } : undefined;
+		told.current = isOn && view !== undefined ? { id, done, partial, closed, busy, asked } : undefined;
 		if (told.current !== undefined) now.current?.mode?.answer(told.current);
-	}, [isOn, view, id, done, partial, closed, busy]);
+	}, [isOn, view, id, done, partial, closed, busy, asked]);
 	// Before the end: words that come with it go into the box too.
 	const words = held?.data.words;
 	useEffect(() => {
@@ -262,10 +262,12 @@ export function useLive(of: LiveOf) {
 		/** On any page of the reader's; without a connection this one can't know. */
 		talking: held?.data.talking === true || connection !== "connected" || isHushed,
 		shown,
+		/** Who reads in place of VieNeu in this talk, once it couldn't. */
+		instead: isOn ? (held?.data.instead ?? undefined) : undefined,
 		ended,
 		start,
 		end: () => {
-			if (now.current !== undefined && (busy || shown?.live === "thinking")) setIsHushed(true);
+			if (now.current !== undefined && (busy || now.current.mode?.awaits)) setIsHushed(true);
 			end();
 		},
 		unseen: () => end("off"),

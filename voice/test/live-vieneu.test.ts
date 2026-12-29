@@ -1,0 +1,156 @@
+// VieNeu in the live mode, on a real server with a stand-in program: it reads, every end ends it, and Linh stands in.
+// Needs macOS with its model for Vietnamese speech. Nothing sounds.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, afterEach, before, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	type SessionId,
+	sessionOf,
+	until,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	owner as machineOwner,
+	type PagePerson,
+	type TestServer,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import { type Settings, SettingsKind } from "../../contract.ts";
+import { VieneuVoice } from "../../vieneu/contract.ts";
+import { putVieneu, silence } from "../../vieneu/test/stand-in.node.ts";
+import { LiveVoice } from "../live-contract.ts";
+
+type Call = Ctx<PiRoamPrincipal>;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const MAC = process.platform === "darwin" ? { timeout: 90_000 } : { skip: "needs macOS" };
+const TEXT = "Bản dựng đã xong.";
+
+let t: TestServer;
+let owner: PagePerson;
+let session: SessionId;
+let home: string;
+const asOwner = async <A>(act: (ctx: Call) => Promise<A>): Promise<A> =>
+	(await t.client(owner, context)).root(act, context);
+const tab = (ctx: Call, name: string) => ctx.get(LiveVoice, { session, tab: name });
+/** The stand-in while it is slow. */
+const running = () =>
+	execFileSync("/bin/ps", ["-axo", "ppid=,command="], { encoding: "utf8" })
+		.split("\n")
+		.filter((line) => Number(line.trim().split(/\s+/)[0]) === process.pid && /sleep 60$/.test(line)).length;
+async function runs(count: number, what: string): Promise<void> {
+	for (let tries = 0; running() !== count && tries < 60; tries++) await sleep(50);
+	assert.equal(running(), count, what);
+}
+const mode = (now: "slow" | "fail" | undefined) =>
+	now === undefined ? rm(join(home, "mode"), { force: true }) : writeFile(join(home, "mode"), now);
+const isVieneu = (sound: Uint8Array | null) => sound !== null && Buffer.from(sound).equals(silence());
+
+async function set(next: Partial<Settings>) {
+	const [workspace, thing] = await t.host.root(async (ctx) => {
+		const one = await ctx.get(OneThing, { kind: SettingsKind.name });
+		return [
+			await (await ctx.get(Things, {})).pi({}, ctx),
+			(await until(one.thing, (id) => id !== "", within("the settings", ctx))) as never,
+		] as const;
+	}, context);
+	await asOwner(async (ctx) =>
+		withTicks(await ctx.get(SettingsKind.contract, { workspace, thing }), "edit")!.set(next, ctx),
+	);
+}
+
+before(async () => {
+	t = await testServer({ plugins: [ROOT] }, context);
+	owner = await machineOwner(t, context);
+	session = await t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const by = { kind: "person", person: owner.person } as const;
+		const args = { workspace: await things.pi({}, ctx), name: "Goat", input: {}, by };
+		return sessionOf((await makeWorkspace(things, SessionWorkspace, args as never, ctx)).workspace);
+	}, context);
+	await set({ listen: true, speak: true, language: "vi", answers: "every" });
+	home = await putVieneu((await t.host.registry(ServerRuntime, context)).value.cacheDir);
+	await asOwner(async (ctx) => (await ctx.get(VieneuVoice, {})).choose({ on: true }, ctx));
+});
+after(() => t?.close(context));
+afterEach(() => mode(undefined));
+
+it("reads by VieNeu, and every kind of end ends its program without a sound", MAC, async () => {
+	await asOwner(async (ctx) => {
+		const live = await tab(ctx, "one");
+		await live.begin({ names: [] }, ctx);
+		assert.ok(isVieneu(await live.say({ text: TEXT }, ctx)));
+		assert.equal(live.instead.value, null);
+	});
+	const ends: [string, (live: Awaited<ReturnType<typeof tab>>, ctx: Call) => Promise<unknown>][] = [
+		["quiet: his words, or a typed message", (live, ctx) => live.quiet(ctx)],
+		["a press, or a lost microphone", (live, ctx) => live.end(ctx)],
+		["another page", async (_live, ctx) => (await tab(ctx, "two")).begin({ names: [] }, ctx)],
+		[
+			"listening turned off",
+			async (live, ctx) => {
+				await set({ listen: false });
+				await assert.rejects(live.hear({ audio: new Uint8Array(3_200) }, ctx));
+			},
+		],
+		["the page or the session is left", async () => {}],
+	];
+	for (const [what, ends_] of ends) {
+		await mode("slow");
+		let made: Promise<Uint8Array | null | undefined> | undefined;
+		await asOwner(async (ctx) => {
+			const live = await tab(ctx, "one");
+			await live.begin({ names: [] }, ctx);
+			made = live.say({ text: TEXT }, ctx).catch(() => undefined);
+			await runs(1, what);
+			await ends_(live, ctx);
+		});
+		await runs(0, what);
+		assert.ok(!(await made), `${what}: no sound`);
+		await set({ listen: true });
+	}
+});
+
+it("frees the place of a sentence that was stopped", MAC, async () => {
+	await asOwner(async (ctx) => {
+		const live = await tab(ctx, "one");
+		await live.begin({ names: [] }, ctx);
+		for (let time = 0; time < 3; time++) {
+			await mode("slow");
+			const made = live.say({ text: TEXT }, ctx);
+			await runs(1, "it is made");
+			await live.quiet(ctx);
+			assert.equal(await made, null);
+			await mode(undefined);
+			assert.ok(isVieneu(await live.say({ text: TEXT }, ctx)), "not by Linh");
+		}
+		assert.equal(live.instead.value, null);
+	});
+});
+
+it("lets Linh read when it fails or is slow, says so, and tries VieNeu again at his next message", MAC, async () => {
+	for (const why of ["fail", "slow"] as const)
+		await asOwner(async (ctx) => {
+			const live = await tab(ctx, why);
+			await live.begin({ names: [] }, ctx);
+			await mode(why);
+			const first = await live.say({ text: TEXT }, ctx);
+			assert.ok(first !== null && !isVieneu(first), why);
+			await until(live.instead, (now) => now === "macos", within("Linh", ctx));
+			await mode(undefined);
+			assert.ok(!isVieneu(await live.say({ text: TEXT }, ctx)), "the voices don't alternate");
+			await live.sends({ request: "next", turns: [] }, ctx);
+			assert.ok(isVieneu(await live.say({ text: TEXT }, ctx)));
+			await live.end(ctx);
+			await until(live.instead, (now) => now === null, within("a new talk", ctx));
+		});
+});

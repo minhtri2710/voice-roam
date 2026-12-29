@@ -24,6 +24,8 @@ export class LiveHelper {
 	#closed = "";
 	#next = 0;
 	#over = false;
+	/** False once it was to speak and its voice isn't installed. */
+	hasVoice = true;
 
 	/** `onEnd`: it ended without being told to. */
 	constructor(file: string, language: Language, onWords: (words: Words) => void, onEnd: () => void) {
@@ -155,7 +157,9 @@ export class LiveHelper {
 				saying.parts.push(Buffer.from(one.data, "base64"));
 				break;
 			}
+			case "mute":
 			case "said": {
+				if (one.kind === "mute") this.hasVoice = false;
 				const saying = this.#sayings.get(one.id);
 				this.#sayings.delete(one.id);
 				saying?.done(wav(Buffer.concat(saying.parts), saying.rate));

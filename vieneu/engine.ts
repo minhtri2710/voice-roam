@@ -162,7 +162,12 @@ export class Vieneu {
 	}
 
 	/** A WAV; undefined when it is missing, slow, busy or fails, for the caller to ask macOS. */
-	async say(speaker: string, text: string, signal?: AbortSignal): Promise<Uint8Array | undefined> {
+	async say(
+		speaker: string,
+		text: string,
+		signal?: AbortSignal,
+		timeoutMs = SPEAK_MS,
+	): Promise<Uint8Array | undefined> {
 		if (this.files.state !== "ready" || this.#speaking >= AT_ONCE) return undefined;
 		this.#speaking++;
 		try {
@@ -175,7 +180,7 @@ export class Vieneu {
 				const args = ["speak", "--model", "q8", ...voice, "-f", byPipe ? "/dev/stdin" : words, "-o", sound];
 				await run(join(this.#home, this.#program), args, {
 					folder,
-					timeoutMs: SPEAK_MS,
+					timeoutMs,
 					text: byPipe ? text : undefined,
 					signals: [signal, this.#live],
 				});

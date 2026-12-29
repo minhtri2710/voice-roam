@@ -63,8 +63,8 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 		return made;
 	};
 	const said = new SaidWords();
-	const talksLive = serveLiveVoice(host, speechIn, said);
 	const vieneuIn = serveVieneu(host, isAdmin);
+	const talksLive = serveLiveVoice(host, speechIn, vieneuIn, said);
 	contribute(host, voicePlugin.id("voice-files"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive((live) => speechIn(runtime.value.cacheDir).open(live.abortSignal));

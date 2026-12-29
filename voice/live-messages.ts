@@ -24,6 +24,11 @@ const en = {
 	kept: "Not sent, it is in the message box",
 	unsure: "Not sent: it may have heard itself. The text is in the message box.",
 	notSent: "Not sent. The text is in the message box.",
+	byMacos: "Read by Linh, not VieNeu",
+	byMacosMore: "VieNeu couldn't read a sentence in this talk. From there Linh reads until your next spoken message.",
+	noVoice: "Not read aloud, a voice is missing",
+	noVoiceMore:
+		"VieNeu couldn't read a sentence, and Linh isn't on the Mac Pi runs on. So nothing is read aloud until your next spoken message.",
 	silence: "Ended after a long silence",
 	hidden: "Ended, as the page was hidden",
 	connection: "Ended, as the connection was lost",
@@ -68,6 +73,12 @@ const vi: CatalogShape<typeof en> = {
 	kept: "Chưa gửi, phần chữ ở ô tin nhắn",
 	unsure: "Chưa gửi: có thể máy đã nghe chính nó. Phần chữ nằm trong ô tin nhắn.",
 	notSent: "Chưa gửi. Phần chữ nằm trong ô tin nhắn.",
+	byMacos: "Linh đọc thay VieNeu",
+	byMacosMore:
+		"Trong lần nói chuyện này VieNeu không đọc được một câu. Từ đó Linh đọc cho đến khi bạn nói tin nhắn tiếp theo.",
+	noVoice: "Không đọc được vì thiếu giọng",
+	noVoiceMore:
+		"VieNeu không đọc được một câu, và máy Mac chạy Pi chưa có giọng Linh. Vì vậy sẽ không đọc gì cho đến khi bạn nói tin nhắn tiếp theo.",
 	silence: "Đã kết thúc sau một lúc im lặng",
 	hidden: "Đã kết thúc vì trang bị ẩn",
 	connection: "Đã kết thúc vì mất kết nối",

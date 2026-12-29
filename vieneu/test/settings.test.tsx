@@ -33,7 +33,7 @@ it("offers nothing to press to who is no Admin", async () => {
 	assert.equal(on.screen.queryAllByRole("button").length, 0);
 });
 
-it("chooses voice and speaker, says who speaks in Talk live, and makes a sample once", async () => {
+it("chooses voice and speaker, says nothing of Linh in Talk live, and makes a sample once", async () => {
 	const on = await componentPage({ as: "owner" });
 	await putHere();
 	const played: string[] = [];
@@ -43,8 +43,9 @@ it("chooses voice and speaker, says who speaks in Talk live, and makes a sample 
 	on.render(<VieneuRows />);
 	await on.user.click(await on.screen.findByRole("button", { name: /^Vietnamese voice/ }));
 	await on.user.click(await on.screen.findByText("VieNeu", { exact: true }));
-	await on.screen.findByText(/^Talk live still speaks with Linh/);
-	await on.user.click(await on.screen.findByRole("button", { name: /^Speaker.*Hải Đăng/ }));
+	const speaker = await on.screen.findByRole("button", { name: /^Speaker.*Hải Đăng/ });
+	assert.doesNotMatch(said(), /Talk live/);
+	await on.user.click(speaker);
 	await on.user.click(await on.screen.findByText("Ngọc Trân (female, central)"));
 	await on.screen.findByRole("button", { name: /^Speaker.*Ngọc Trân/ });
 	await on.loaded();

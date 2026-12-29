@@ -61,7 +61,9 @@ export function liveSound(): LiveSound {
 	let closed = false;
 	let heard = 0;
 	let now: { readonly source: AudioBufferSourceNode; readonly done: () => void } | undefined;
+	let plays = 0;
 	const quiet = () => {
+		plays++;
 		const had = now;
 		now = undefined;
 		had?.source.stop();
@@ -122,9 +124,10 @@ export function liveSound(): LiveSound {
 			follow();
 		},
 		play: async (sound) => {
-			const buffer = await context.decodeAudioData(new Uint8Array(sound).buffer);
-			if (closed) return;
 			quiet();
+			const mine = plays;
+			const buffer = await context.decodeAudioData(new Uint8Array(sound).buffer);
+			if (closed || mine !== plays) return;
 			await new Promise<void>((done) => {
 				const source = context.createBufferSource();
 				source.buffer = buffer;

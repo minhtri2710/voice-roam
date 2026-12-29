@@ -43,6 +43,8 @@ export const LiveVoice = voicePlugin.remote("live-voice", {
 		ended: union([oneOf(...LIVE_ENDS), nul()]),
 		/** The person talks live now, on this page or another of theirs: no page of theirs reads aloud into it. */
 		talking: bool(),
+		/** VieNeu couldn't read in this talk: macOS reads instead, or nobody, as its voice isn't installed. */
+		instead: union([oneOf("macos", "none"), nul()]),
 	},
 	methods: {
 		/** Whether macOS can do it here in the language of the settings. */

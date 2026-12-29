@@ -68,6 +68,8 @@ export type Answer = {
 	readonly closed?: boolean;
 	readonly done: string | undefined;
 	readonly busy: boolean;
+	/** The entries of the messages people sent, in order, with spaces between. */
+	readonly asked?: string;
 };
 
 const join = (...texts: readonly string[]) => texts.filter((text) => text !== "").join(" ");
@@ -100,12 +102,17 @@ export class LiveMode {
 	/** The first news of the conversation is what was there before. */
 	#knows = false;
 	#awaits = false;
+	#asked = 0;
+	/** Messages of this mode that the conversation doesn't show yet. */
+	#own = 0;
 	#id = 0;
 	#read = 0;
 	#last = "";
 	#muted = false;
 	#queue: { readonly text: string; sound?: Promise<Uint8Array | null> }[] = [];
+	/** Something is read or made for it; `#playing`: it sounds. */
 	#reading = false;
+	#playing = false;
 	#reads = 0;
 	#sinceRead = Number.POSITIVE_INFINITY;
 	/** What was read since what is heard now began. */
@@ -126,14 +133,19 @@ export class LiveMode {
 		const live =
 			this.#left !== undefined
 				? "sending"
-				: words !== "" && !this.#reading
+				: words !== "" && !this.#playing
 					? "listening"
-					: this.#reading
+					: this.#playing
 						? "speaking"
-						: this.#busy || this.#awaits
+						: this.awaits || this.#reading
 							? "thinking"
 							: "listening";
 		return { live, words, over: this.#clear, note: this.#note };
+	}
+
+	/** An answer is still to come. */
+	get awaits(): boolean {
+		return this.#busy || this.#awaits;
 	}
 
 	/** A tenth of a second of the microphone. */
@@ -143,15 +155,15 @@ export class LiveMode {
 		// Before it has heard the room for a while, a loud beginning is taken for him, not for noise.
 		const floor = this.#levels.length < ROOM ? 0 : Math.min(level, ...this.#levels);
 		this.#levels = [...this.#levels.slice(1 - ROOM), level];
-		const deaf = !this.#clear && (this.#reading || this.#sinceRead < TAIL_MS / PIECE_MS);
+		const deaf = !this.#clear && (this.#playing || this.#sinceRead < TAIL_MS / PIECE_MS);
 		this.#ports.hear(
 			deaf ? new Int16Array(sound.length) : Int16Array.from(sound, (one) => Math.max(-1, Math.min(1, one)) * 0x7fff),
 		);
-		if (this.#reading) this.#measure(level);
+		if (this.#playing) this.#measure(level);
 		const loud = !deaf && level > Math.max(SPEECH, floor * NOISE);
 		this.#loudRun = loud ? this.#loudRun + 1 : 0;
 		this.#quietRun = loud ? 0 : this.#quietRun + 1;
-		if (!this.#reading) {
+		if (!this.#playing) {
 			this.#sinceRead++;
 			const wait = this.#clear ? ECHO_MS : TAIL_MS;
 			if (this.#sinceRead >= wait / PIECE_MS && this.#words === "" && !this.#closing) this.#forget();
@@ -179,16 +191,29 @@ export class LiveMode {
 		this.#words = words;
 		if (words !== "") this.#note = undefined;
 		this.#goOn();
-		if (this.#reading && words !== "" && this.#whose(words) === "mine") this.interrupt();
+		const isMade = this.#reading || this.#queue[0]?.sound !== undefined;
+		if (isMade && words !== "" && this.#whose(words) === "mine") this.interrupt();
 		this.#ports.changed();
 	}
 
-	answer({ id, partial, closed = false, done, busy }: Answer): void {
+	answer({ id, partial, closed = false, done, busy, asked = "" }: Answer): void {
 		if (this.#over) return;
 		this.#busy = busy;
-		if (!this.#knows) [this.#knows, this.#id, this.#last] = [true, id, done ?? ""];
+		const messages = asked.split(" ").map(Number);
+		if (!this.#knows)
+			[this.#knows, this.#id, this.#last, this.#asked] = [true, id, done ?? "", Math.max(...messages)];
+		let typed = 0;
+		for (const message of messages) {
+			if (message <= this.#asked) continue;
+			this.#asked = message;
+			// His own words ended the reading before they were sent.
+			if (this.#own > 0) this.#own--;
+			else typed = message;
+		}
+		if (typed > 0) this.#hush();
 		if (done !== undefined && id !== this.#id) {
-			this.#add(ready(done, this.#of.language, true));
+			// What was answered before a typed message isn't read after it.
+			if (id > typed) this.#add(ready(done, this.#of.language, true));
 			[this.#id, this.#read, this.#last] = [id, 0, done];
 			this.#awaits = false;
 		} else if (partial !== undefined && partial !== "" && !this.#last.startsWith(partial)) {
@@ -294,7 +319,9 @@ export class LiveMode {
 		const text = this.#kept;
 		[this.#kept, this.#left, this.#awaits, this.#muted, this.#note] = ["", undefined, true, false, undefined];
 		this.#turn++;
+		this.#own++;
 		void this.#ports.send(text).catch(() => {
+			this.#own--;
 			this.#awaits = false;
 			this.#note = "notSent";
 			this.#ports.box(text);
@@ -307,10 +334,13 @@ export class LiveMode {
 		this.#read = Math.max(this.#read, sentences.length);
 	}
 
+	#isHis(): boolean {
+		return this.#left !== undefined || this.#closing || this.#loudRun > 0 || join(this.#kept, this.#words) !== "";
+	}
+
 	/** Reads what is next, unless he is speaking. */
 	#speak(): void {
-		if (this.#reading || this.#queue.length === 0 || this.#left !== undefined || this.#closing) return;
-		if (this.#loudRun > 0 || join(this.#kept, this.#words) !== "") return;
+		if (this.#reading || this.#queue.length === 0 || this.#isHis()) return;
 		this.#reading = true;
 		this.#proof = this.#clear || this.#echoes ? undefined : { floor: Math.min(...this.#levels), heard: 0, loud: 0 };
 		this.#pairs = [];
@@ -324,8 +354,15 @@ export class LiveMode {
 			const sound = await made.catch(() => null);
 			if (mine !== this.#reads) return;
 			if (sound === null) continue;
+			// He began to speak while it was made: it waits, and his words drop it.
+			if (this.#sinceRead >= TAIL_MS / PIECE_MS && this.#isHis()) {
+				this.#queue.unshift({ text: next.text, sound: Promise.resolve(sound) });
+				this.#stopped();
+				return;
+			}
 			this.#aloud = join(this.#aloud, next.text);
-			const played = this.#ports.play(sound);
+			this.#playing = true;
+			const played = this.#ports.play(sound).catch(() => {});
 			const after = this.#queue[0];
 			if (after !== undefined) {
 				after.sound = this.#ports.say(after.text);
@@ -333,6 +370,7 @@ export class LiveMode {
 			}
 			await played;
 			if (mine !== this.#reads) return;
+			[this.#playing, this.#sinceRead] = [false, 0];
 		}
 		const proof = this.#proof;
 		if (proof !== undefined && proof.floor < NOISY && proof.heard - LEARNS >= PROOF)
@@ -350,7 +388,8 @@ export class LiveMode {
 	}
 
 	#stopped(): void {
-		[this.#reading, this.#proof, this.#sinceRead] = [false, undefined, 0];
+		if (this.#playing) this.#sinceRead = 0;
+		[this.#reading, this.#playing, this.#proof] = [false, false, undefined];
 	}
 
 	#measure(level: number): void {

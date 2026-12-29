@@ -393,7 +393,14 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 					line(t(live.ended))
 				)
 			) : (
-				<LivePanel line={line} onEnd={live.end} onUnseen={live.unseen} row={row} shown={live.shown} />
+				<LivePanel
+					instead={live.instead}
+					line={line}
+					onEnd={live.end}
+					onUnseen={live.unseen}
+					row={row}
+					shown={live.shown}
+				/>
 			)}
 			<IconButton
 				aria-label={name}
@@ -439,6 +446,9 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 					<>
 						{live.ended === undefined ? null : <p>{t(live.ended === "off" ? "offMore" : live.ended)}</p>}
 						{live.shown?.note === undefined ? null : <p>{t(live.shown.note)}</p>}
+						{live.instead === undefined ? null : (
+							<p>{t(live.instead === "none" ? "noVoiceMore" : "byMacosMore")}</p>
+						)}
 						<p>{t("hint")}</p>
 						<p className={styles.quiet}>{privacy}</p>
 					</>

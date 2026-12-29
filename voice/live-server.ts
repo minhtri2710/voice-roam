@@ -14,6 +14,8 @@ import { callerOfPrincipal, ServerRuntime, SessionAccess } from "@earendil-works
 import { peopleOnly } from "../src/people.ts";
 import { settingsAt, silent } from "../src/places.ts";
 import { isOurs } from "../takeover/here.ts";
+import type { Vieneu } from "../vieneu/engine.ts";
+import { FIRST, VieneuStore } from "../vieneu/store.ts";
 import { type LIVE_ENDS, LiveVoice, LOST_MS } from "./live-contract.ts";
 import { LiveHelper } from "./live-helper.ts";
 import { messages } from "./messages.ts";
@@ -26,6 +28,8 @@ import { RATE, RECORDING_SECONDS, wavOf } from "./wav.ts";
 const TURN_PIECES = RECORDING_SECONDS * 10;
 /** A look at the settings and the right to send that takes longer ends the mode. */
 const LOOK_MS = 5_000;
+/** A sentence VieNeu needs longer for is read by macOS. */
+const VIENEU_MS = 6_000;
 type End = (typeof LIVE_ENDS)[number];
 
 /** 16-bit sound as a recording for Hex: the last minute of it. */
@@ -39,6 +43,7 @@ const isOver = () => invalid("args", "voice: the live mode is over", { message: 
 export function serveLiveVoice(
 	host: FacetHost<PiRoamPrincipal>,
 	speechIn: (cache: string) => Speech,
+	vieneuIn: (cache: string) => Vieneu,
 	said: SaidWords,
 ): (key: string) => boolean {
 	/** Ends the mode a person has on now, by who they are. */
@@ -54,6 +59,16 @@ export function serveLiveVoice(
 			const runtime = self.registry(ServerRuntime);
 			const words = self.writable({ turn: 0, text: "" });
 			const hearing = self.get(HearingStore, {});
+			const vieneu = self.get(VieneuStore, {});
+			/** Aborted once what is read or made now is to stop. */
+			let reading = new AbortController();
+			const hush = () => {
+				reading.abort();
+				reading = new AbortController();
+			};
+			/** VieNeu couldn't: macOS reads until the person's next message, so that the voices don't alternate. */
+			let byMacos = false;
+			const instead = self.writable<"macos" | "none" | null>(null);
 			/** This turn's sound and the last one's, for Hex: in memory only, and none unless Hex is chosen. */
 			let turn: Uint8Array[] | undefined;
 			let last: Uint8Array[] = [];
@@ -73,6 +88,8 @@ export function serveLiveVoice(
 			let lost: ReturnType<typeof setTimeout> | undefined;
 			const end = (why: End | null) => {
 				begun = undefined;
+				hush();
+				byMacos = false;
 				[turn, last] = [undefined, []];
 				clearTimeout(lost);
 				helper?.end();
@@ -82,6 +99,7 @@ export function serveLiveVoice(
 					tell(key);
 				}
 				if (gone) return;
+				instead.set(null);
 				// Ended from here, the words stay as told: the page puts them into the message box when it hears of the end.
 				if (why !== null) ended.set(why);
 				else words.set({ turn: 0, text: "" });
@@ -129,10 +147,26 @@ export function serveLiveVoice(
 				looks = look.catch(() => {});
 				return look;
 			};
+			const read = async (text: string, { on, speaker }: typeof FIRST, signal: AbortSignal) => {
+				if (on && !byMacos) {
+					const own = await vieneuIn(runtime.value.cacheDir)
+						.say(speaker, text, signal, VIENEU_MS)
+						.catch(() => undefined);
+					if (signal.aborted) return null;
+					if (own !== undefined) return own;
+					byMacos = true;
+				}
+				const voice = now();
+				const sound = await voice.say(text);
+				if (signal.aborted) return null;
+				if (on) instead.set(voice.hasVoice ? "macos" : "none");
+				return sound;
+			};
 			return {
 				words: self.derive([words], ([now]) => now),
 				ended: self.derive([ended], ([now]) => now),
 				talking: self.derive([talking], ([now]) => now),
+				instead: self.derive([instead], ([now]) => now),
 				can: (_args, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const { listen, language } = await voiceOf(root);
@@ -217,18 +251,27 @@ export function serveLiveVoice(
 					const theirs = turns.flatMap((turn) => sayings.get(turn) ?? []);
 					for (const turn of turns) sayings.delete(turn);
 					said.sends(key, session, request, theirs);
+					byMacos = false;
 					return null;
 				},
 				say: async ({ text }, ctx) => {
+					// Taken before any wait: a `quiet` that comes meanwhile is meant for this one too.
+					const { signal } = reading;
 					await allowed();
 					const caller = callerOfPrincipal(principal);
-					const isTheirs = await runtime.value.host.root(async (root) => {
-						if ((await voiceOf(root)).answers === "every") return true;
-						return caller.kind === "person" && said.isAnswered(key, caller.person, session, undefined, root);
+					const choice = await runtime.value.host.root(async (root) => {
+						const { answers, language } = await voiceOf(root);
+						const isTheirs =
+							answers === "every" ||
+							(caller.kind === "person" &&
+								(await said.isAnswered(key, caller.person, session, undefined, root)));
+						if (!isTheirs) return undefined;
+						return language === "vi" ? vieneu.read({}, root) : FIRST;
 					}, ctx);
-					return isTheirs ? now().say(text) : null;
+					return choice === undefined || signal.aborted ? null : read(text, choice, signal);
 				},
 				quiet: async () => {
+					hush();
 					now().quiet();
 					return null;
 				},

@@ -6,7 +6,7 @@ export const LIVE_SWIFT = String.raw`
 // a <16-bit mono sound, 16 kHz>   more of what the microphone hears
 // n <names, one a line>           words to expect
 // f                               what was said until here is over: its last text comes as "final"
-// s <number, a space, text>       speak it: comes back as "sound" pieces and one "said"
+// s <number, a space, text>       speak it: comes back as "sound" pieces and one "said", or as "mute" without the voice
 // q                               stop speaking, and forget what was still to be spoken
 import AVFoundation
 import Foundation
@@ -37,6 +37,8 @@ final class Talker: NSObject, AVSpeechSynthesizerDelegate {
 		synthesizer.delegate = self
 	}
 	func say(_ id: Int, _ text: String) {
+		// Without one it would speak with the system's own.
+		guard let voice else { return tell(["kind": "mute", "id": id]) }
 		let utterance = AVSpeechUtterance(string: text)
 		utterance.voice = voice
 		ids[ObjectIdentifier(utterance)] = id

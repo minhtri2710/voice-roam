@@ -76,7 +76,7 @@ export function VieneuRows() {
 				</RowList>
 			) : null}
 			{isReady && mayChange && speaker !== undefined ? <Sample held={held} key={speaker} speaker={speaker} /> : null}
-			{on ? <RowNote>{t(isReady ? "live" : "gone")}</RowNote> : null}
+			{on && !isReady ? <RowNote>{t("gone")}</RowNote> : null}
 			{state === "unavailable" ? <RowNote>{t("unavailable")}</RowNote> : null}
 			{state === "absent" && !mayChange ? <RowNote>{t("askAdmin")}</RowNote> : null}
 			{(state === "absent" || state === "fetching") && mayChange ? (

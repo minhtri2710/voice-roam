@@ -9,6 +9,7 @@ import type { LiveShown } from "./live-mode.ts";
 
 type LivePanelProps = {
 	readonly shown: LiveShown;
+	readonly instead: "macos" | "none" | undefined;
 	readonly line: (text: string) => ReactNode;
 	readonly onEnd: () => void;
 	/** Nothing that shows and ends it can be reached any more, as in a hidden tab of the session or behind a dialog. */
@@ -36,7 +37,19 @@ function isReachable(of: Element | null | undefined): boolean {
 	return at !== null && of.contains(at);
 }
 
-export function LivePanel({ shown, line, onEnd, onUnseen, row }: LivePanelProps) {
+/** Whether `what` is to be told now: for a while, and once; `waits`: something else is told first. */
+function useTelling(what: string | undefined, waits = false): boolean {
+	const [told, setTold] = useState<string>();
+	useEffect(() => {
+		if (what === undefined) setTold(undefined);
+		if (what === undefined || waits || told === what) return;
+		const timer = setTimeout(() => setTold(what), TOLD_MS);
+		return () => clearTimeout(timer);
+	}, [what, waits, told]);
+	return what !== undefined && !waits && told !== what;
+}
+
+export function LivePanel({ shown, instead, line, onEnd, onUnseen, row }: LivePanelProps) {
 	const { live, note } = shown;
 	const { t } = useMessages(liveMessages);
 	const bar = useRef<HTMLDivElement>(null);
@@ -60,13 +73,8 @@ export function LivePanel({ shown, line, onEnd, onUnseen, row }: LivePanelProps)
 		// Above everything, wherever the message box is.
 		if (isAway) bar.current?.showPopover();
 	}, [isAway]);
-	const [isTold, setIsTold] = useState(false);
-	useEffect(() => {
-		setIsTold(false);
-		if (note === undefined) return;
-		const timer = setTimeout(() => setIsTold(true), TOLD_MS);
-		return () => clearTimeout(timer);
-	}, [note]);
+	const tellsNote = useTelling(note);
+	const tellsInstead = useTelling(instead, tellsNote);
 	const isStarting = live === "starting";
 	return (
 		<>
@@ -79,7 +87,8 @@ export function LivePanel({ shown, line, onEnd, onUnseen, row }: LivePanelProps)
 					</Button>
 				</div>
 			) : null}
-			{note === undefined || isTold ? null : line(t("kept"))}
+			{tellsNote ? line(t("kept")) : null}
+			{tellsInstead ? line(t(instead === "none" ? "noVoice" : "byMacos")) : null}
 			<output className={styles.heard} data-live={live}>
 				{t(stateOf(shown))}
 			</output>

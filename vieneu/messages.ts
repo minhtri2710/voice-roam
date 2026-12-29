@@ -7,7 +7,6 @@ const en = {
 	voiceLine: "For this whole Pi. When VieNeu is missing, slow or fails, macOS reads with Linh and the page says so.",
 	macos: "Linh (macOS)",
 	vieneu: "VieNeu",
-	live: "Talk live still speaks with Linh. VieNeu reads finished answers only.",
 	gone: "VieNeu is chosen but isn't on this machine any more, so Linh reads.",
 	speaker: "Speaker",
 	speakerLabel: (name: string, male: boolean, region: string) =>
@@ -41,7 +40,6 @@ const vi: CatalogShape<typeof en> = {
 		"Cho toàn bộ Pi này. Khi VieNeu không có, chậm hoặc bị lỗi, macOS sẽ đọc bằng giọng Linh và trang sẽ báo.",
 	macos: "Linh (macOS)",
 	vieneu: "VieNeu",
-	live: "Nói chuyện trực tiếp vẫn dùng giọng Linh. VieNeu chỉ đọc những câu trả lời đã xong.",
 	gone: "Đã chọn VieNeu nhưng nó không còn trên máy này, nên Linh đọc.",
 	speaker: "Người đọc",
 	speakerLabel: (name, male, region) =>

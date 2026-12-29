@@ -1,5 +1,6 @@
 // The answer in a conversation's view, for reading it aloud. That a text is over once a tool call follows it is from badlogic's
 // pi-roam-voice (see THIRD_PARTY_NOTICES.md).
+import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import type { ConversationView, LiveState } from "@earendil-works/pi-roam/v1/web";
 import type { Answer } from "./live-mode.ts";
 
@@ -24,5 +25,9 @@ export function answerIn(view: ConversationView | undefined): Answer {
 		partial,
 		closed: partial !== undefined && writing?.content.at(-1)?.type !== "text",
 		busy: live?.run !== undefined,
+		asked: (view?.entries ?? [])
+			.filter((entry) => inputAuthor(entry)?.kind === "person")
+			.map(({ id }) => id)
+			.join(" "),
 	};
 }
