@@ -103,7 +103,7 @@ function Rows({ onMoves }: { readonly onMoves: () => void }) {
 				</RowList>
 			) : null}
 			{isReady && mayChange && speaker !== undefined ? <Sample held={held} key={speaker} speaker={speaker} /> : null}
-			{on && !isReady ? <RowNote>{t("gone")}</RowNote> : null}
+			{on && !isReady && files.failure !== "changed" ? <RowNote>{t("gone")}</RowNote> : null}
 			{state === "unavailable" ? <RowNote>{t("unavailable")}</RowNote> : null}
 			{state === "absent" && !mayChange ? <RowNote>{t("askAdmin")}</RowNote> : null}
 			{(state === "absent" || state === "fetching") && mayChange ? (

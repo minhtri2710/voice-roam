@@ -191,6 +191,14 @@ it("goes on when a page that listens has just ended", HERE, async () => {
 	await one.fetch();
 	assert.deepEqual(one.files, { state: "ready", failure: null, left: true, progress: null });
 	assert.ok(told > 0, "the others are told");
+	const next = vieneu();
+	next.listen(() => {
+		throw new Error("ended");
+	});
+	told = 0;
+	next.listen(() => told++);
+	assert.equal(await next.check(), true);
+	assert.ok(told > 0, "the others are told of a check too");
 });
 
 it("tells the speakers of the program", HERE, async () => {
