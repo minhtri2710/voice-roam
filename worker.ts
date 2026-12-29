@@ -37,19 +37,22 @@ export default defineFacet((host) => {
 	});
 	host.serve(
 		LiveSent,
-		(_params, _principal, _admitted, self) => ({
-			entries: async ({ conversation, person, requests }, ctx) => {
-				const open = (await until(self.registry(SessionHarness), (value) => value !== undefined, ctx))!;
-				return open.durable.commit(async (tx) => {
-					const found = [];
-					for (const request of requests) {
-						const one = await tx.submissionByRequest(conversationId(conversation), kept(person, request));
-						if (one?.entry !== undefined) found.push({ request, entry: Number(one.entry) });
-					}
-					return found;
-				}, ctx);
-			},
-		}),
+		(_params, _principal, _admitted, self) => {
+			const harness = self.registry(SessionHarness);
+			return {
+				entries: async ({ conversation, person, requests }, ctx) => {
+					const open = (await until(harness, (value) => value !== undefined, ctx))!;
+					return open.durable.commit(async (tx) => {
+						const found = [];
+						for (const request of requests) {
+							const one = await tx.submissionByRequest(conversationId(conversation), kept(person, request));
+							if (one?.entry !== undefined) found.push({ request, entry: Number(one.entry) });
+						}
+						return found;
+					}, ctx);
+				},
+			};
+		},
 		{
 			admit: (_params, principal) =>
 				constant(principal.kind === "server" ? allow({}) : deny("voice: only the server asks this")),
