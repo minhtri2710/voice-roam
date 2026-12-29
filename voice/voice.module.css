@@ -17,11 +17,6 @@
 	-webkit-touch-callout: none;
 }
 
-.off {
-	flex: none;
-	opacity: 0.6;
-}
-
 .line,
 .time {
 	min-inline-size: 0;

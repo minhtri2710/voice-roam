@@ -26,7 +26,7 @@ import { voicePlugin } from "../plugin.ts";
 import { peopleOnly } from "../src/people.ts";
 import { settingsAt, silent } from "../src/places.ts";
 import { isOurs } from "../takeover/here.ts";
-import { Voice } from "./contract.ts";
+import { type Engine, Voice } from "./contract.ts";
 import { serveLiveVoice } from "./live-server.ts";
 import { messages } from "./messages.ts";
 import { SaidWords } from "./said.ts";
@@ -93,28 +93,32 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 						answer.value.ticks.includes("send"),
 					);
 				}, ctx);
+			const engine = async (
+				{ listen, speak, language }: Pick<Settings, "listen" | "speak" | "language">,
+				root: Call,
+			): Promise<Engine> => {
+				const off = { state: "off", detail: "" } as const;
+				const [macos, voice, hex] = await Promise.all([
+					listen ? speech().found("canListen", language) : off,
+					speak ? speech().found("canSpeak", language) : off,
+					listen && hearing.hex({}, root),
+				]);
+				const byHex = hex && macos.state !== "ready" && (await speech().hexHere()) === "ready";
+				const heard = byHex ? ({ state: "ready", detail: "" } as const) : macos;
+				return {
+					language,
+					listen: heard.state,
+					speak: voice.state,
+					detail: heard.detail || voice.detail,
+					canDownload: heard.state === "no-model" && (await isAdmin(caller, root)),
+					hex,
+				};
+			};
 			return {
 				hex: self.derive([chosen], ([{ rows }]) => rows[0] ?? false),
 				check: ({ session }, ctx) =>
-					at(session, ctx, async ({ listen, speak, language }, root, maySend) => {
-						const off = { state: "off", detail: "" } as const;
-						const [macos, voice, hex] = await Promise.all([
-							listen ? speech().found("canListen", language) : off,
-							speak ? speech().found("canSpeak", language) : off,
-							listen && hearing.hex({}, root),
-						]);
-						const byHex = hex && macos.state !== "ready" && (await speech().hexHere()) === "ready";
-						const heard = byHex ? ({ state: "ready", detail: "" } as const) : macos;
-						return {
-							language,
-							listen: heard.state,
-							speak: voice.state,
-							detail: heard.detail || voice.detail,
-							maySend,
-							canDownload: heard.state === "no-model" && (await isAdmin(caller, root)),
-							hex,
-						};
-					}),
+					at(session, ctx, async (voice, root, maySend) => ({ ...(await engine(voice, root)), maySend })),
+				engine: (voice, ctx) => asServer(ctx, (root) => engine(voice, root)),
 				transcribe: ({ session, audio }, ctx) =>
 					at(session, ctx, async ({ listen, language }, root, maySend) => {
 						if (!maySend) throw refused("they may not send here", "mayNotSend");
@@ -156,9 +160,8 @@ export function serveVoice(host: FacetHost<PiRoamPrincipal>): void {
 						const sound = text === "" ? null : await told(speech().say(language, text, ctx.abortSignal));
 						return talksLive(key) ? null : sound;
 					}),
-				download: ({ session }, ctx) =>
-					at(session, ctx, async ({ listen, language }, root) => {
-						if (!listen) throw refused("voice is off", "voiceOff");
+				download: ({ language }, ctx) =>
+					asServer(ctx, async (root) => {
 						if (!(await isAdmin(caller, root))) throw refused("only an Admin of this Pi may do this", "askAdmin");
 						await speech().download(language);
 						return null;

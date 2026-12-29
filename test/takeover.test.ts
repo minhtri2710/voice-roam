@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { makeThing, makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { owner as machineOwner, type PagePerson, person, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { owner as machineOwner, type PagePerson, person, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { FIRST_SETTINGS, type Settings, SettingsKind } from "../contract.ts";
 import { settingsAt, settingsRows } from "../src/places.ts";
 import { Takeover } from "../takeover/contract.ts";
@@ -212,7 +212,7 @@ it("doesn't take over when a place can't be copied, names it, and can be asked a
 });
 
 it("knows Bots as none while it is turned off", async () => {
-	const { t, asServer, look } = await open();
+	const { t, owner, as, asServer, look } = await open();
 	try {
 		await standInBots(join(t.userRoot, "bots"));
 		await t.apply(context);
@@ -224,10 +224,17 @@ it("knows Bots as none while it is turned off", async () => {
 					ctx,
 				),
 			);
+		const alone = (is: boolean) =>
+			as(owner, async (ctx) =>
+				until((await ctx.get(Takeover, {})).alone, (now) => now === is, within(`alone ${is}`, ctx)),
+			);
+		await alone(false);
 		await turn(false);
 		assert.equal((await look()).bots, "none");
+		await alone(true);
 		await turn(true);
 		assert.equal((await look()).bots, "new");
+		await alone(false);
 	} finally {
 		await t.close(context);
 	}

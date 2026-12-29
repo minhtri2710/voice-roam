@@ -35,19 +35,21 @@ export const VOICE_STATES = [
 ] as const;
 /** Whether Hex is on this Mac; `broken`: it is, but doesn't start. */
 export const HEX_HERE = ["ready", "missing", "broken"] as const;
-export const VoiceState = obj({
+const ENGINE = {
 	language: oneOf(...LANGUAGES),
 	listen: oneOf(...VOICE_STATES),
 	speak: oneOf(...VOICE_STATES),
 	/** What went wrong, in the machine's words. */
 	detail: str(),
-	/** The reader may send in the session: without that right they neither dictate nor talk live. */
-	maySend: bool(),
 	/** The reader may get the model. */
 	canDownload: bool(),
 	/** Hex is asked first. */
 	hex: bool(),
-});
+};
+export const Engine = obj(ENGINE);
+export type Engine = Static<typeof Engine>;
+/** `maySend`: the reader may send in the session; without that right they neither dictate nor talk live. */
+export const VoiceState = obj({ ...ENGINE, maySend: bool() });
 export type VoiceState = Static<typeof VoiceState>;
 
 /**
@@ -65,6 +67,8 @@ export const Voice = voicePlugin.remote("voice", {
 	state: { hex: bool() },
 	methods: {
 		check: method(obj({ session: SessionId }), VoiceState),
+		/** What this machine can do for such settings, wherever they are. */
+		engine: method(obj({ language: oneOf(...LANGUAGES), listen: bool(), speak: bool() }), Engine),
 		/** `hexFailed`: Hex was asked and couldn't, so the text is macOS's. */
 		transcribe: method(
 			obj({ session: SessionId, audio: bytes({ max: RECORDING_BYTES }) }),
@@ -75,8 +79,8 @@ export const Voice = voicePlugin.remote("voice", {
 		 * something the caller didn't speak and the settings don't say every answer.
 		 */
 		speak: method(obj({ session: SessionId, after: EpochMs }), union([bytes(), nul()])),
-		/** Starts getting macOS's speech model for the language: for Admins of this Pi. `check` says how it goes. */
-		download: method(obj({ session: SessionId })),
+		/** Starts getting macOS's speech model for the language: for Admins of this Pi. `engine` says how it goes. */
+		download: method(obj({ language: oneOf(...LANGUAGES) })),
 		/** Who turns speech into text, for the whole Pi. */
 		hearing: method(obj({}), obj({ hex: bool(), here: oneOf(...HEX_HERE), mayChange: bool() })),
 		/** For Admins of this Pi. */

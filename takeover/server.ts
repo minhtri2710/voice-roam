@@ -17,7 +17,7 @@ import { type Call, settingsAt, settingsRows } from "../src/places.ts";
 import { HearingStore } from "../voice/store.ts";
 import { BotsVoice, BotsVoiceSettings } from "./bots.ts";
 import { Takeover } from "./contract.ts";
-import { botsHere, LOOK_MS, serveTakeoverStore, TakeoverStore } from "./here.ts";
+import { botsHere, isAlone, LOOK_MS, serveTakeoverStore, TakeoverStore } from "./here.ts";
 import { messages } from "./messages.ts";
 
 type Place = {
@@ -63,6 +63,7 @@ export function serveTakeover(host: FacetHost<PiRoamPrincipal>): void {
 		(_params, principal, _admitted, self) => {
 			const caller = callerOfPrincipal(principal);
 			const runtime = self.registry(ServerRuntime);
+			const applied = self.follow((observer, ctx) => runtime.value.plugins.applied(observer, ctx));
 			const store = self.get(TakeoverStore, {});
 			const hearing = self.get(HearingStore, {});
 			const rows = self.liveQuery(store.taken.now, {}, { first: 1 });
@@ -100,6 +101,7 @@ export function serveTakeover(host: FacetHost<PiRoamPrincipal>): void {
 						},
 					]) => taken ?? false,
 				),
+				alone: self.derive([applied], ([now]) => isAlone(now)),
 				look: async (_args, ctx) => ({ bots: await botsHere(runtime.value, ctx), mayTake: await admin(ctx) }),
 				take: async (_args, ctx) => {
 					if (!(await admin(ctx)))

@@ -19,6 +19,8 @@ import type { BOTS_HERE } from "./contract.ts";
 /** Bots answers at once where it can. Shorter than the 5 s after which Pi reports a wait for what isn't there. */
 export const LOOK_MS = 2_000;
 
+type Applied = ReturnType<ReturnType<ServerRuntime["plugins"]["rows"]>["applied"]>;
+
 /** One row, none before Voice took over. */
 const Taken = voicePlugin.table("takeover", {
 	version: 1,
@@ -51,9 +53,11 @@ export function serveTakeoverStore(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
+/** Whether no Bots runs, by the folders each part of this Pi runs. */
+export const isAlone = ({ kinds }: Applied): boolean => !(kinds.server ?? []).some(({ name }) => name === BOTS);
+
 export async function botsHere(runtime: ServerRuntime, ctx: Call): Promise<(typeof BOTS_HERE)[number]> {
-	const running = runtime.plugins.rows().applied().kinds.server ?? [];
-	if (!running.some(({ name }) => name === BOTS)) return "none";
+	if (isAlone(runtime.plugins.rows().applied())) return "none";
 	try {
 		await ctx.get(BotsVoiceSettings, {}, { readyTimeout: LOOK_MS });
 		return "new";
@@ -67,5 +71,5 @@ export async function botsHere(runtime: ServerRuntime, ctx: Call): Promise<(type
 /** Voice does speech where there is no Bots, or once it has taken over from one that can step aside. */
 export async function isOurs(runtime: ServerRuntime, root: Call): Promise<boolean> {
 	if (await (await root.get(TakeoverStore, {})).isTaken({}, root)) return (await botsHere(runtime, root)) !== "old";
-	return !(runtime.plugins.rows().applied().kinds.server ?? []).some(({ name }) => name === BOTS);
+	return isAlone(runtime.plugins.rows().applied());
 }

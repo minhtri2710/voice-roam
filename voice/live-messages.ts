@@ -4,6 +4,8 @@ import { voicePlugin } from "../plugin.ts";
 
 const en = {
 	first: "The microphone stays on until you press the button again. When you pause, what you said is sent; before that you have a second to go on speaking. Pressing the button ends it at any time and drops what isn't sent.",
+	warning:
+		"In this session, what you say is sent by itself after a pause, also when it was misheard. The agent may act on it at once, and run commands.",
 	privacy:
 		"While it is on, the sound goes to the Mac Pi runs on and is turned into text there. It isn't kept. The text goes to the session's model provider.",
 	privacyHex:
@@ -46,6 +48,8 @@ const en = {
 };
 const vi: CatalogShape<typeof en> = {
 	first: "Micro bật cho đến khi bạn bấm nút lần nữa. Khi bạn ngừng nói, lời bạn vừa nói sẽ được gửi; trước đó bạn có một giây để nói tiếp. Bấm nút sẽ kết thúc bất cứ lúc nào và bỏ phần chưa gửi.",
+	warning:
+		"Trong phiên này, lời bạn nói sẽ tự được gửi sau khi bạn ngừng nói, kể cả khi bị nghe nhầm. Tác nhân có thể làm theo ngay và chạy lệnh.",
 	privacy:
 		"Khi micro bật, âm thanh được gửi đến máy Mac chạy Pi và chuyển thành chữ ở đó, không được lưu lại. Phần chữ sẽ đến nhà cung cấp mô hình của phiên.",
 	privacyHex:

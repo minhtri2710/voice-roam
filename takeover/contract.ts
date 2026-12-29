@@ -11,7 +11,8 @@ export const Takeover = voicePlugin.remote("takeover", {
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { taken: bool() },
+	/** `alone`: no Bots runs on this Pi. */
+	state: { taken: bool(), alone: bool() },
 	methods: {
 		look: method(obj({}), obj({ bots: oneOf(...BOTS_HERE), mayTake: bool() })),
 		/**

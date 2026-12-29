@@ -112,7 +112,6 @@ it("does nothing until a person turns it on", async () => {
 		assert.deepEqual({ listen, speak, canDownload }, { listen: "off", speak: "off", canDownload: false });
 		await assert.rejects(one.transcribe({ session, audio: SILENCE }, ctx), /voice is off/);
 		await assert.rejects(one.speak({ session, after: 0 as EpochMs }, ctx), /voice is off/);
-		await assert.rejects(one.download({ session }, ctx), /voice is off/);
 	});
 });
 
@@ -125,13 +124,13 @@ it("is only for people who may read the session, and downloads only for an Admin
 			() => one.check({ session }, ctx),
 			() => one.transcribe({ session, audio: SILENCE }, ctx),
 			() => one.speak({ session, after: 0 as EpochMs }, ctx),
-			() => one.download({ session }, ctx),
 		];
 		for (const call of calls) await assert.rejects(call(), /no such session/);
+		await assert.rejects(one.download({ language: "vi" }, ctx), /only an Admin/);
 	}, outsider);
 	await voice(async (one, ctx) => {
 		assert.equal((await one.check({ session }, ctx)).canDownload, false);
-		await assert.rejects(one.download({ session }, ctx), /only an Admin/);
+		await assert.rejects(one.download({ language: "vi" }, ctx), /only an Admin/);
 	}, viewer);
 });
 
@@ -141,6 +140,8 @@ it("says what this machine can do, by its own helper", async () => {
 			await set({ language });
 			const now = await one.check({ session }, ctx);
 			assert.equal(now.language, language);
+			const engine = await one.engine({ language, listen: true, speak: true }, ctx);
+			assert.deepEqual({ ...engine, maySend: true }, now);
 			if (process.platform !== "darwin") {
 				assert.deepEqual([now.listen, now.speak], ["not-macos", "not-macos"]);
 				continue;
