@@ -24,6 +24,7 @@ const en = {
 	kept: "Not sent, it is in the message box",
 	unsure: "Not sent: it may have heard itself. The text is in the message box.",
 	notSent: "Not sent. The text is in the message box.",
+	notRead: "Part of this answer wasn't read aloud.",
 	byMacos: "Read by Linh, not VieNeu",
 	byMacosMore: "VieNeu couldn't read a sentence in this talk. From there Linh reads until your next spoken message.",
 	noVoice: "Not read aloud, a voice is missing",
@@ -73,6 +74,7 @@ const vi: CatalogShape<typeof en> = {
 	kept: "Chưa gửi, phần chữ ở ô tin nhắn",
 	unsure: "Chưa gửi: có thể máy đã nghe chính nó. Phần chữ nằm trong ô tin nhắn.",
 	notSent: "Chưa gửi. Phần chữ nằm trong ô tin nhắn.",
+	notRead: "Có phần của câu trả lời này chưa được đọc.",
 	byMacos: "Linh đọc thay VieNeu",
 	byMacosMore:
 		"Trong lần nói chuyện này VieNeu không đọc được một câu. Từ đó Linh đọc cho đến khi bạn nói tin nhắn tiếp theo.",

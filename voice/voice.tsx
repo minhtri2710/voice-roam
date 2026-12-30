@@ -474,6 +474,7 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 					<>
 						{live.ended === undefined ? null : <p>{t(live.ended === "off" ? "offMore" : live.ended)}</p>}
 						{live.shown?.note === undefined ? null : <p>{t(live.shown.note)}</p>}
+						{live.shown?.unread ? <p>{t("notRead")}</p> : null}
 						{live.instead === undefined ? null : (
 							<p>{t(live.instead === "none" ? "noVoiceMore" : "byMacosMore")}</p>
 						)}

@@ -50,7 +50,7 @@ function useTelling(what: string | undefined, waits = false): boolean {
 }
 
 export function LivePanel({ shown, instead, line, onEnd, onUnseen, row }: LivePanelProps) {
-	const { live, note } = shown;
+	const { live, note, unread } = shown;
 	const { t } = useMessages(liveMessages);
 	const bar = useRef<HTMLDivElement>(null);
 	const [isAway, setIsAway] = useState(false);
@@ -74,7 +74,8 @@ export function LivePanel({ shown, instead, line, onEnd, onUnseen, row }: LivePa
 		if (isAway) bar.current?.showPopover();
 	}, [isAway]);
 	const tellsNote = useTelling(note);
-	const tellsInstead = useTelling(instead, tellsNote);
+	const tellsUnread = useTelling(unread === 0 ? undefined : String(unread), tellsNote);
+	const tellsInstead = useTelling(instead, tellsNote || tellsUnread);
 	const isStarting = live === "starting";
 	return (
 		<>
@@ -88,6 +89,7 @@ export function LivePanel({ shown, instead, line, onEnd, onUnseen, row }: LivePa
 				</div>
 			) : null}
 			{tellsNote ? line(t("kept")) : null}
+			{tellsUnread ? line(t("notRead")) : null}
 			{tellsInstead ? line(t(instead === "none" ? "noVoice" : "byMacos")) : null}
 			<output className={styles.heard} data-live={live}>
 				{t(stateOf(shown))}

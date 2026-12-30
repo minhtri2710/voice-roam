@@ -54,7 +54,7 @@ export function useNames(): readonly string[] {
 }
 
 const same = (a: LiveShown | undefined, b: LiveShown) =>
-	a?.live === b.live && a.words === b.words && a.over === b.over && a.note === b.note;
+	a?.live === b.live && a.words === b.words && a.over === b.over && a.note === b.note && a.unread === b.unread;
 
 export function useLive(of: LiveOf) {
 	const { session, language, speaks, hex, canTalk, ended, onEnded: setEnded, onText, onLive } = of;
@@ -136,7 +136,7 @@ export function useLive(of: LiveOf) {
 		const isOver = () => now.current !== mine;
 		setEnded(undefined);
 		setIsHushed(false);
-		setShown({ live: "starting", words: "", over: false, note: undefined });
+		setShown({ live: "starting", words: "", over: false, note: undefined, unread: 0 });
 		onLive(true);
 		const call = async <A>(act: Parameters<typeof overlap<A>>[0]): Promise<A> => {
 			const result = await overlap(act);

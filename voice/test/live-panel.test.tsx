@@ -7,7 +7,7 @@ import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { LivePanel, TOLD_MS } from "../live-panel.tsx";
 
-type Now = { instead: "macos" | "none" | undefined; note: "notSent" | undefined };
+type Now = { instead: "macos" | "none" | undefined; note: "notSent" | undefined; unread?: number };
 const said = () => document.body.textContent ?? "";
 const SOON = { timeout: TOLD_MS + 4_000 };
 
@@ -15,9 +15,9 @@ it("says once in a talk that Linh reads, or that nobody can", { timeout: 60_000 
 	const on = await componentPage({ as: "owner" });
 	let tell: ((now: Now) => void) | undefined;
 	function Panel() {
-		const [{ instead, note }, setNow] = useState<Now>({ instead: undefined, note: undefined });
+		const [{ instead, note, unread = 0 }, setNow] = useState<Now>({ instead: undefined, note: undefined });
 		tell = setNow;
-		const shown = { live: "speaking", words: "", over: false, note } as const;
+		const shown = { live: "speaking", words: "", over: false, reads: true, note, unread } as const;
 		const nothing = () => {};
 		return (
 			<LivePanel
@@ -44,4 +44,14 @@ it("says once in a talk that Linh reads, or that nobody can", { timeout: 60_000 
 	await on.loaded();
 	tell!({ instead: "none", note: undefined });
 	await waitFor(() => assert.match(said(), /Not read aloud, a voice is missing/));
+	const isUnread = /Part of this answer wasn't read aloud/;
+	tell!({ instead: undefined, note: "notSent", unread: 1 });
+	await waitFor(() => assert.match(said(), /Not sent/));
+	assert.doesNotMatch(said(), isUnread);
+	await waitFor(() => assert.match(said(), isUnread), SOON);
+	await waitFor(() => assert.doesNotMatch(said(), isUnread), SOON);
+	tell!({ instead: undefined, note: "notSent", unread: 2 });
+	await waitFor(() => assert.match(said(), isUnread));
+	tell!({ instead: undefined, note: undefined, unread: 0 });
+	await waitFor(() => assert.doesNotMatch(said(), isUnread));
 });

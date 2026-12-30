@@ -22,6 +22,8 @@
 - Fixed: answering a decision card of the plugin Inbox during Talk live no longer ends the reading, and the answer that follows
   is read, also with only spoken messages answered aloud, and wherever the reader answers it, such as on their
   phone. So is the answer to a card they answered just before the talk, if the agent takes it up only during the talk. A typed message, and a card somebody else answers, still end it.
+- Fixed: Talk live says "Part of this answer wasn't read aloud." when a sentence couldn't be read or played, once for each
+  answer; it used to leave the sentence out without a word.
 - Added: with only spoken messages answered aloud, Talk live reads an answer to its end, also when a subagent's report or other news
   arrives meanwhile.
 - Added: Voice does no speech beside Bots before it has taken over, and none beside a Bots that can't step aside.

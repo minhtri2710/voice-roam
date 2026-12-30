@@ -151,6 +151,9 @@ export function serveLiveVoice(
 				const sound = await voice.say(text);
 				if (signal.aborted) return null;
 				if (on) instead.set(voice.hasVoice ? "macos" : "none");
+				// `instead` tells of a voice that is missing; null alone means that it isn't for the reader.
+				if (sound === null && (!on || voice.hasVoice))
+					throw invalid("args", "voice: there was no sound of it", { message: messages.message("notSpoken") });
 				return sound;
 			};
 			return {

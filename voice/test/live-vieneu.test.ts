@@ -245,5 +245,11 @@ it("is silent and says so when VieNeu fails and Linh is missing, until his next 
 		assert.equal(await live.say({ text: TEXT }, ctx), null);
 		await live.sends({ request: "next", turns: [] }, ctx);
 		assert.ok(isVieneu(await live.say({ text: TEXT }, ctx)));
+		await (await ctx.get(VieneuVoice, {})).choose({ on: false }, ctx);
+		await assert.rejects(
+			live.say({ text: TEXT }, ctx),
+			/no sound of it|spoken/,
+			"null would mean: not for the reader",
+		);
 	});
 });

@@ -37,6 +37,10 @@ let playedLevel: number;
 /** Makes the sentence that was asked for last, where a case holds that back. */
 let makes: (() => void) | undefined;
 let isSlow: boolean;
+/** What comes of a sentence instead of its sound. */
+let makesOf: ((text: string) => Uint8Array | null) | undefined;
+/** The page can't play it, or plays it and can't go on once it is stopped. */
+let playFails: boolean | "stopped";
 
 const settle = async () => {
 	for (let turn = 0; turn < 20; turn++) await Promise.resolve();
@@ -79,13 +83,15 @@ const make = (over: Partial<ConstructorParameters<typeof LiveMode>[1]> = {}, bef
 				await new Promise<void>((resolve) => {
 					makes = resolve;
 				});
-			return new Uint8Array(1);
+			return makesOf === undefined ? new Uint8Array(1) : makesOf(text);
 		},
 		play: () =>
-			new Promise<void>((resolve) => {
+			new Promise<void>((resolve, reject) => {
+				if (playFails === true) reject(new Error("can't be played"));
 				playedOut = () => {
 					playedOut = undefined;
-					resolve();
+					if (playFails) reject(new Error("stopped"));
+					else resolve();
 				};
 			}),
 		playing: () => playedLevel,
@@ -107,7 +113,7 @@ const make = (over: Partial<ConstructorParameters<typeof LiveMode>[1]> = {}, bef
 };
 beforeEach(() => {
 	[sent, box, heardBy, spoken, entries, ended, closes] = [[], [], [], [], [], [], []];
-	[closed, isSlow, makes] = [0, false, undefined];
+	[closed, isSlow, makes, makesOf, playFails] = [0, false, undefined, undefined, false];
 	[words, stopped, hex, sendFails, playedOut, playedLevel] = ["", 0, undefined, false, undefined, 0.1];
 	mode = make();
 });
@@ -540,6 +546,130 @@ it("stops reading at a typed message also after one of his own never showed", as
 		tells({ id: 2, partial: undefined, done: ANSWER, busy: false, asked: "1 3" });
 		assert.equal(stopped, 1);
 	}
+});
+
+/** One sentence of it can't be made. */
+const failing = (text: string) => {
+	if (text.startsWith("Two")) throw new Error("no voice");
+	return new Uint8Array(1);
+};
+
+it("tells once of an answer when the microphone hears the reading between two failures", async () => {
+	makesOf = (text) => {
+		if (/Two|One/.test(text)) throw new Error("no voice");
+		return new Uint8Array(1);
+	};
+	const seen: number[] = [];
+	const see = () => {
+		if (seen.at(-1) !== mode.shown.unread) seen.push(mode.shown.unread);
+	};
+	const done = "The build is green now. Two jobs run. The shop is open today. One waits.";
+	tells({ id: 2, partial: undefined, done, busy: false });
+	await quiet(1);
+	see();
+	playedOut!();
+	await quiet(1);
+	see();
+	hears("the build is green");
+	see();
+	hears("");
+	await quiet(4);
+	playedOut?.();
+	await quiet(3);
+	see();
+	assert.equal(seen.length, 2, String(seen));
+});
+
+it("says that a sentence couldn't be read, reads the others, and forgets it as he goes on", async () => {
+	makesOf = failing;
+	await quiet(5);
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	await quiet(1);
+	assert.equal(mode.shown.unread, 0);
+	playedOut!();
+	await settle();
+	assert.deepEqual([mode.shown.unread > 0, mode.shown.live], [true, "speaking"]);
+	assert.match(spoken.at(-1)!, /^One question/);
+	playedOut!();
+	await quiet(5);
+	assert.equal(mode.shown.unread > 0, true);
+	await says("Read it again");
+	assert.equal(mode.shown.unread, 0);
+});
+
+it("tells it once for each answer, however many of its sentences fail", async () => {
+	makesOf = () => {
+		throw new Error("no voice");
+	};
+	const told: number[] = [];
+	const tellsOne = async (news: Parameters<typeof tells>[0]) => {
+		tells(news);
+		await quiet(3);
+		told.push(mode.shown.unread);
+	};
+	await tellsOne({ id: 0, partial: "The build is green. Two jobs run. One", done: undefined, busy: true });
+	await tellsOne({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	await tellsOne({ id: 3, partial: undefined, done: "The shop is green. It is open.", busy: false });
+	await tellsOne({ id: 3, partial: "This one is given up. So", done: "The shop is green. It is open.", busy: true });
+	await tellsOne({ id: 3, partial: undefined, done: "The shop is green. It is open.", busy: false, asked: "4" });
+	await tellsOne({ id: 5, partial: undefined, done: "This one is whole. It is short.", busy: false, asked: "4" });
+	const [first, whole, second, third, , fourth] = told;
+	assert.ok(first! > 0);
+	assert.equal(whole, first, "the same answer");
+	assert.equal(new Set([first, second, third, fourth]).size, 4, String(told));
+});
+
+it("says that the page couldn't play a sentence, and plays the next one", async () => {
+	playFails = true;
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	await quiet(3);
+	assert.deepEqual([spoken.length, mode.shown.unread > 0], [3, true]);
+});
+
+it("says nothing of what isn't his, nor of what was stopped before it failed", async () => {
+	makesOf = () => null;
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	await quiet(3);
+	assert.deepEqual([spoken.length, mode.shown.unread], [3, 0]);
+	const stops = [
+		() => mode.interrupt(),
+		() => hears("Stop"),
+		() => tells({ id: 1, partial: undefined, done: ANSWER, busy: false, asked: "9" }),
+		() => mode.drop(),
+		() => mode.end(),
+	];
+	for (const stop of stops) {
+		[isSlow, playFails] = [true, false];
+		makesOf = () => {
+			throw new Error("stopped");
+		};
+		mode = make();
+		tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
+		await quiet(1);
+		stop();
+		makes!();
+		await settle();
+		assert.equal(mode.shown.unread, 0, `${stop}, being made`);
+		[isSlow, playFails, makesOf] = [false, "stopped", undefined];
+		mode = make();
+		tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
+		await quiet(1);
+		stop();
+		await settle();
+		assert.equal(mode.shown.unread, 0, `${stop}, playing`);
+	}
+});
+
+it("tells beside what is in the message box what wasn't read", async () => {
+	sendFails = true;
+	await says("Check the build");
+	await quiet(PAUSE + CANCEL);
+	makesOf = failing;
+	tells({ id: 1, partial: undefined, done: ANSWER, busy: false });
+	await quiet(1);
+	playedOut!();
+	await settle();
+	assert.deepEqual([mode.shown.note, mode.shown.unread > 0], ["notSent", true]);
 });
 
 it("looks each sentence up by its own answer when a report comes, while it is written and as it is finished", async () => {

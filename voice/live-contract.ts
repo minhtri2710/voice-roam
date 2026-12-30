@@ -67,7 +67,8 @@ export const LiveVoice = voicePlugin.remote("live-voice", {
 		/**
 		 * A sentence as sound (a WAV); null once `quiet` stopped it, and unless the settings say every answer, also when the
 		 * caller didn't speak the newest message up to `entry`: the answer's own, or the newest one when it began. Without an
-		 * `entry` that exists nobody knows, so it is null too.
+		 * `entry` that exists nobody knows, so it is null too. It fails if it should be read and no sound comes of it, unless
+		 * `instead` says that nobody can.
 		 */
 		say: method(
 			obj({ text: str({ min: 1, max: SPOKEN_MAX }), entry: opt(int({ min: 0 })) }),
