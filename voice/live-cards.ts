@@ -37,7 +37,8 @@ export class Cards {
 				for (const card of await this.#answered(fresh)) this.#cards.add(card);
 				this.#seen = Math.max(...fresh);
 			}
-			this.#tell({ ...next, asked: messages.filter((message) => !this.#cards.has(message)).join(" ") });
+			const others = messages.filter((message) => !this.#cards.has(message)).join(" ");
+			this.#tell({ ...next, asked: others, card: Math.max(0, ...this.#cards) });
 		}
 		this.#isPassing = false;
 	}

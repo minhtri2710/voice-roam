@@ -40,6 +40,8 @@ export type LiveShown = {
 	readonly words: string;
 	/** He may talk over what is read. */
 	readonly over: boolean;
+	/** An answer is read, or more of it is still to come. */
+	readonly reads: boolean;
 	readonly note: LiveNote | undefined;
 	/** Not 0: a sentence wasn't read that should have been. Another number for each such answer, so each is told, once. */
 	readonly unread: number;
@@ -77,6 +79,8 @@ export type Answer = {
 	readonly newest: number;
 	/** The entries of the messages people sent, in order, with spaces between. */
 	readonly asked?: string;
+	/** The newest message that answered a decision card in this talk: what follows it is another answer. */
+	readonly card?: number;
 };
 
 const join = (...texts: readonly string[]) => texts.filter((text) => text !== "").join(" ");
@@ -100,8 +104,15 @@ export class LiveMode {
 	#turn = 0;
 	#note: LiveNote | undefined;
 	#unread = 0;
-	/** The answer that is written or was finished last, counted. */
+	/**
+	 * Counts the answers: all that is written to one message, or in one run without a new one, also around tool calls.
+	 * `#begun`: something of this one was written; `#ends`: a message came meanwhile, so it ends with this entry.
+	 */
 	#nth = 1;
+	#begun = false;
+	#ends = false;
+	/** No more is read of the answers up to this one. */
+	#silent = 0;
 
 	#levels: number[] = [];
 	#loudRun = 0;
@@ -113,12 +124,12 @@ export class LiveMode {
 	#knows = false;
 	#awaits = false;
 	#asked = 0;
+	#card = 0;
 	/** Messages of this mode that the conversation doesn't show yet, each with the pieces it is still waited for. */
 	#own: { left: number }[] = [];
 	#id = 0;
 	#read = 0;
 	#last = "";
-	#muted = false;
 	/** The newest entry when the answer that is being written began. */
 	#since: number | undefined;
 	/** With each sentence the entry it is looked up by: its own answer's, or `#since`. */
@@ -131,6 +142,9 @@ export class LiveMode {
 	/** Something is read or made for it; `#playing`: it sounds. */
 	#reading = false;
 	#playing = false;
+	/** The answer whose sentence is read or made, and the one he hears; 0: none, also while more of the last is unwritten. */
+	#now = 0;
+	#heard = 0;
 	#reads = 0;
 	#sinceRead = Number.POSITIVE_INFINITY;
 	/** What was read since what is heard now began. */
@@ -158,7 +172,7 @@ export class LiveMode {
 						: this.awaits || this.#reading
 							? "thinking"
 							: "listening";
-		return { live, words, over: this.#clear, note: this.#note, unread: this.#unread };
+		return { live, words, over: this.#clear, reads: this.#heard > 0, note: this.#note, unread: this.#unread };
 	}
 
 	/** An answer is still to come. */
@@ -213,22 +227,32 @@ export class LiveMode {
 		const isMade = this.#reading || this.#queue[0]?.sound !== undefined;
 		if (words !== "" && this.#whose(words) === "mine") {
 			this.#unread = 0;
-			if (isMade) this.interrupt();
+			// He goes on to something else: nothing that was answered before is read.
+			if (isMade) this.#silence(this.#begun ? this.#nth : this.#nth - 1);
 		}
 		this.#ports.changed();
 	}
 
-	answer({ id, partial, closed = false, done, busy, newest, asked = "" }: Answer): void {
+	answer({ id, partial, closed = false, done, busy, newest, asked = "", card = 0 }: Answer): void {
 		if (this.#over) return;
 		this.#busy = busy;
 		const messages = asked.split(" ").map(Number);
 		if (!this.#knows)
 			[this.#knows, this.#id, this.#last, this.#asked] = [true, id, done ?? "", Math.max(...messages)];
+		const wasWriting = this.#since !== undefined;
+		const joined = () => {
+			if (wasWriting) this.#ends = true;
+			else this.#next();
+		};
+		if (card > this.#card) {
+			this.#card = card;
+			joined();
+		}
 		let typed = 0;
 		for (const message of messages) {
 			if (message <= this.#asked) continue;
 			this.#asked = message;
-			this.#nth++;
+			joined();
 			// His own words ended the reading before they were sent.
 			if (this.#own.shift() === undefined) typed = message;
 		}
@@ -239,7 +263,7 @@ export class LiveMode {
 		if (done !== undefined && id !== this.#id) {
 			// What was answered before a typed message isn't read after it.
 			if (id > typed) this.#add(ready(done, this.#of.language, true), id);
-			this.#nth++;
+			if (this.#ends) this.#next();
 			[this.#id, this.#read, this.#last, this.#since] = [id, 0, done, undefined];
 			this.#awaits = false;
 		} else if (isWritten) {
@@ -248,16 +272,16 @@ export class LiveMode {
 			this.#add(ready(partial, this.#of.language, closed), this.#since);
 			this.#awaits = false;
 		}
-		if (!busy) this.#muted = false;
+		if (!busy) this.#next();
 		this.#speak();
+		this.#readOut();
 		this.#ports.changed();
 	}
 
-	/** Stops reading this answer and listens. */
+	/** Stops the answer he hears, also what is still written of it, and listens; the next one is read. */
 	interrupt(): void {
-		if (this.#over) return;
-		this.#hush();
-		this.#muted = this.#busy;
+		if (this.#over || this.#heard === 0) return;
+		this.#silence(this.#heard);
 		this.#ports.changed();
 	}
 
@@ -343,7 +367,7 @@ export class LiveMode {
 
 	#send(): void {
 		const text = this.#kept;
-		[this.#kept, this.#left, this.#awaits, this.#muted, this.#note] = ["", undefined, true, false, undefined];
+		[this.#kept, this.#left, this.#awaits, this.#note] = ["", undefined, true, undefined];
 		this.#unread = 0;
 		this.#turn++;
 		const own = { left: SHOWS_MS / PIECE_MS };
@@ -358,9 +382,16 @@ export class LiveMode {
 	}
 
 	#add(sentences: readonly string[], entry: number): void {
-		if (this.#of.speaks && !this.#muted)
+		this.#begun = true;
+		if (this.#of.speaks && this.#nth > this.#silent)
 			for (const text of sentences.slice(this.#read)) this.#queue.push({ text, entry, nth: this.#nth });
 		this.#read = Math.max(this.#read, sentences.length);
+	}
+
+	/** What is written from now on is another answer. */
+	#next(): void {
+		if (this.#begun) this.#nth++;
+		[this.#begun, this.#ends] = [false, false];
 	}
 
 	#isHis(): boolean {
@@ -378,6 +409,8 @@ export class LiveMode {
 
 	async #readOn(mine: number): Promise<void> {
 		for (let next = this.#queue.shift(); next !== undefined; next = this.#queue.shift()) {
+			this.#now = next.nth;
+			this.#readOut();
 			// The one after it is made while this one plays.
 			const made = next.sound ?? this.#ports.say(next.text, next.entry);
 			const sound = await made.catch(() => undefined);
@@ -391,7 +424,7 @@ export class LiveMode {
 				return;
 			}
 			this.#aloud = join(this.#aloud, next.text);
-			this.#playing = true;
+			[this.#playing, this.#heard] = [true, next.nth];
 			const played = this.#ports.play(sound).catch(() => {
 				if (mine === this.#reads) this.#fails(next.nth);
 			});
@@ -416,8 +449,18 @@ export class LiveMode {
 		this.#ports.changed();
 	}
 
+	/** Reads no more of the answers up to `nth`. */
+	#silence(nth: number): void {
+		this.#silent = nth;
+		// Stopping the sound also stops what is made ahead of the next answer: that is made again.
+		const rest = this.#queue.filter((one) => one.nth > nth).map(({ sound, ...one }) => one);
+		if (this.#reading && this.#now > nth) return;
+		this.#hush();
+		this.#queue = rest;
+	}
+
 	#hush(): void {
-		this.#queue = [];
+		[this.#queue, this.#heard] = [[], 0];
 		if (!this.#reading) return;
 		this.#reads++;
 		this.#stopped();
@@ -427,6 +470,14 @@ export class LiveMode {
 	#stopped(): void {
 		if (this.#playing) this.#sinceRead = 0;
 		[this.#reading, this.#playing, this.#proof] = [false, false, undefined];
+		this.#readOut();
+	}
+
+	/** Forgets the answer he hears once nothing is left to read of it, and nothing more of it is being written. */
+	#readOut(): void {
+		const isRead = (this.#reading && this.#now === this.#heard) || this.#queue.some(({ nth }) => nth === this.#heard);
+		const isWritten = this.#since !== undefined && this.#nth === this.#heard;
+		if (!isRead && !isWritten) this.#heard = 0;
 	}
 
 	#measure(level: number): void {

@@ -32,6 +32,13 @@
 	}
 }
 
+/* It keeps its place in a talk and still takes a late press, which then does nothing: neither the button that ends the talk
+ * moves under a finger, nor does the press reach what lies behind and take the focus from the message box. */
+.stop:not([data-reads]) {
+	opacity: 0;
+	cursor: default;
+}
+
 .line,
 .time {
 	min-inline-size: 0;

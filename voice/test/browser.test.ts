@@ -91,7 +91,24 @@ const FIELD = "[data-composer-field] [contenteditable=true]";
 let p: OpenedPage;
 let folder: string;
 let pi: WorkspaceId;
-let sessions: Record<"notes" | "ideas" | "jobs" | "touch" | "mouse" | "card", SessionId>;
+let sessions: Record<
+	| "notes"
+	| "ideas"
+	| "jobs"
+	| "touch"
+	| "mouse"
+	| "card"
+	| "stop"
+	| "rest"
+	| "gone"
+	| "key"
+	| "cardStop"
+	| "again"
+	| "menuKey"
+	| "menuMouse"
+	| "accept",
+	SessionId
+>;
 let settingsPath: string;
 let said: string;
 const asServer = <A>(act: (ctx: Call) => Promise<A>) => p.server.host.root(act, context);
@@ -127,6 +144,8 @@ async function press(what: string, find: string, times = 1): Promise<void> {
 		what,
 		`(() => { const was = globalThis.wasAt; globalThis.wasAt = JSON.stringify(${box}); return wasAt !== "null" && wasAt === was; })()`,
 	);
+	// A person reads the warning first; a press right after it opened accepts nothing.
+	if (what === "Start talking") await sleep(700);
 	const at = await b.evaluate<{ x: number; y: number }>(box);
 	for (let click = 1; click <= times; click++) {
 		if (click > 1) await sleep(150);
@@ -261,7 +280,20 @@ before(async () => {
 		jobs: await session("Jobs", [LONG, "The report is in."]),
 		touch: await session("Touch", [ANSWER]),
 		mouse: await session("Mouse", [ANSWER]),
+		key: await session("Key", [ANSWER]),
+		// The same words once more are taken for the last answer told again, and read only when they are done.
+		stop: await session(
+			"Stop",
+			["First", "Second", "Third", "Fourth", "Fifth", "Sixth"].map((nth) => `${nth} look at it. ${LONG}`),
+		),
+		rest: await session("Rest", [LONG]),
+		gone: await session("Gone", [ANSWER]),
 		card: await session("Card", [callAnswer("codemode", { code: ASK }), LONG, ANSWER]),
+		cardStop: await session("Card, stopped", [callAnswer("codemode", { code: ASK }), LONG, ANSWER]),
+		again: await session("Again", [LONG, ANSWER]),
+		menuKey: await session("Menu, key", [ANSWER]),
+		menuMouse: await session("Menu, mouse", [ANSWER]),
+		accept: await session("Accept", [ANSWER]),
 	};
 	const bots = (await import(join(BOTS_NEW!, "contract.ts"))).SettingsKind;
 	const thing = await settingsThing(bots);
@@ -398,39 +430,363 @@ it("reads an answer while it is written, and to its end when a subagent's report
 	quiet();
 });
 
-it(
-	"reads on over a decision card he answers by touch, and then the next answer",
-	{ ...cases, skip: skip || (INBOX ? false : "needs INBOX") },
-	async () => {
-		const { browser: b } = p;
-		await speaks("en");
-		await b.size(SIZES[1][1]);
-		await open(path(sessions.card));
-		await press("the microphone", one(TALK));
-		await press("Start talking", named("Start talking"));
-		await live("listening");
-		assert.equal((await settingsNow()).answers, "spoken");
-		await b.evaluate(`speak("${said}")`);
-		await waitFor("the first sentence", "sounds > 0");
-		for (const find of [named("Yes"), `[...document.querySelectorAll("[data-action] button")].at(-1)`]) {
-			const at = await b.evaluate<{ x: number; y: number }>(`(() => { const e = ${find};
+const STOP = "[data-stop-reading]";
+const FOCUS = "document.activeElement.outerHTML.slice(0, 150)";
+const isRead = `getComputedStyle(${one(STOP)}).opacity === "1"`;
+/** Presses at `at` as this size does, `held` ms long. */
+async function pressAt(size: string, at: { x: number; y: number }, held: number, count = 1): Promise<void> {
+	const { browser: b } = p;
+	const mouse = { ...at, button: "left", clickCount: count };
+	if (size === "380") await b.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+	else await b.call("Input.dispatchMouseEvent", { type: "mousePressed", ...mouse, buttons: 1 });
+	await sleep(held);
+	if (size === "380") await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+	else await b.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...mouse, buttons: 0 });
+}
+const middle = (selector: string) =>
+	p.browser.evaluate<{ x: number; y: number }>(
+		`(() => { const r = ${one(selector)}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+	);
+/** Opens the session and starts a talk there, whether it was warned of before or not. */
+async function talks(session: SessionId): Promise<void> {
+	await open(path(session));
+	await press("the microphone", one(TALK));
+	await waitFor("the warning or the talk", `${there(DETAILS)} || ${there("[data-live]")}`);
+	if (await p.browser.evaluate(there(DETAILS))) await press("Start talking", named("Start talking"));
+	await live("listening");
+}
+
+for (const [size, viewport] of SIZES)
+	for (const when of ["stop", "rest"] as const)
+		it(
+			`stops the reading and talks on, ${size}, ${when === "stop" ? "while the answer is written" : "once it is written"}`,
+			cases,
+			async () => {
+				const { browser: b } = p;
+				const session = sessions[when];
+				await speaks("en");
+				await b.size(viewport);
+				await talks(session);
+				assert.equal(await b.evaluate(isRead), false, "not before it reads");
+				const microphone = await middle(TALK);
+				for (const [held, times] of size === "380"
+					? ([
+							[50, 1],
+							[100, 1],
+							[200, 1],
+							[50, 2],
+						] as const)
+					: ([
+							[50, 2],
+							[50, 1],
+						] as const)) {
+					const what = `held ${held} ms, ${times} times`;
+					const [had, before] = [await answers(session), await b.evaluate<number>("sounds")];
+					await b.evaluate(`speak("${said}")`);
+					await waitFor("the reading", `sounds > ${before} && ${isRead}`);
+					if (when === "rest") while ((await answers(session)) === had) await sleep(50);
+					else assert.equal(await answers(session), had, "it is still written");
+					assert.equal(await b.evaluate(isRead), true);
+					assert.deepEqual(await middle(TALK), microphone, "the button that ends the talk didn't move");
+					if (held === 100 || times === 2) await shot(`stop-reading-${when}-${size}`);
+					const at = await middle(STOP);
+					const focus = await b.evaluate(FOCUS);
+					for (let count = 1; count <= times; count++) {
+						if (count > 1) await sleep(150);
+						await pressAt(size, at, held, count);
+					}
+					await waitFor(`${what}: no reading`, `!(${isRead})`);
+					const heard = await b.evaluate<number>("sounds");
+					while ((await answers(session)) === had) await sleep(50);
+					await live("listening");
+					await sleep(1_500);
+					assert.equal(await b.evaluate("sounds"), heard, `${what}: nothing more of it is read`);
+					assert.deepEqual(
+						await b.evaluate(`[isOpen(), ${there("[data-live]")}, ${there(DETAILS)}]`),
+						[true, true, false],
+						what,
+					);
+					assert.equal(await b.evaluate(FOCUS), focus, `${what}: nothing behind it took the press`);
+					assert.deepEqual(await middle(TALK), microphone);
+				}
+				await press("the end", one(TALK));
+				await waitFor("the end", `!(${there("[data-live]")})`);
+				assert.equal(await b.evaluate(there(STOP)), false);
+				quiet();
+			},
+		);
+
+for (const stops of [false, true])
+	it(
+		`reads ${stops ? "the next answer after a decision card he answers, though he stops this one" : "on over a decision card he answers by touch, and then the next answer"}`,
+		{ ...cases, skip: skip || (INBOX ? false : "needs INBOX") },
+		async () => {
+			const { browser: b } = p;
+			const session = stops ? sessions.cardStop : sessions.card;
+			await speaks("en");
+			await b.size(SIZES[1][1]);
+			await open(path(session));
+			await press("the microphone", one(TALK));
+			await press("Start talking", named("Start talking"));
+			await live("listening");
+			assert.equal((await settingsNow()).answers, "spoken");
+			await b.evaluate(`speak("${said}")`);
+			await waitFor("the first sentence", "sounds > 0");
+			for (const find of [named("Yes"), `[...document.querySelectorAll("[data-action] button")].at(-1)`]) {
+				const at = await b.evaluate<{ x: number; y: number }>(`(() => { const e = ${find};
 				e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-			await b.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
-			await sleep(100);
-			await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-			await sleep(800);
-		}
-		await waitFor("the card's answer", "document.body.innerText.includes('Answer to the decision card')");
-		const count = ready(LONG, "en", true).length;
-		assert.ok((await b.evaluate<number>("sounds")) < count, "it came into the reading");
-		while ((await answers(sessions.card)) < 2) await sleep(50);
-		await live("listening");
-		const both = count + ready(ANSWER, "en", true).length;
-		assert.equal(await b.evaluate("sounds"), both, "each sentence of both answers, once");
-		await press("the end", one(TALK));
+				await b.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+				await sleep(100);
+				await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+				await sleep(800);
+			}
+			await waitFor("the card's answer", "document.body.innerText.includes('Answer to the decision card')");
+			const count = ready(LONG, "en", true).length;
+			assert.ok((await b.evaluate<number>("sounds")) < count, "it came into the reading");
+			if (stops) {
+				await pressAt("380", await middle(STOP), 100);
+				await waitFor("no reading", `!(${isRead})`);
+			}
+			const heard = await b.evaluate<number>("sounds");
+			while ((await answers(session)) < 2) await sleep(50);
+			// He is listened to already when he stopped it: the next one is still to come.
+			await waitFor("the next answer", `sounds > ${stops ? heard : count}`);
+			await live("listening");
+			const both = (stops ? heard : count) + ready(ANSWER, "en", true).length;
+			assert.equal(await b.evaluate("sounds"), both, "each sentence that wasn't stopped, once");
+			await press("the end", one(TALK));
+			quiet();
+		},
+	);
+
+it("keeps a stopped answer silent when he speaks again while it is written, and reads the next", cases, async () => {
+	const { browser: b } = p;
+	await speaks("en");
+	await b.size(DESKTOP);
+	await talks(sessions.again);
+	await b.evaluate(`speak("${said}")`);
+	await waitFor("the reading", isRead);
+	await pressAt("1280", await middle(STOP), 50);
+	await waitFor("no reading", `!(${isRead})`);
+	const heard = await b.evaluate<number>("sounds");
+	await b.evaluate(`speak("${said}")`);
+	await waitFor("his words sent", "document.querySelectorAll('[data-transcript-user=own]').length === 2");
+	while ((await answers(sessions.again)) < 2) await sleep(50);
+	await waitFor("the next answer", `sounds > ${heard}`);
+	await live("listening");
+	assert.equal(await b.evaluate("sounds"), heard + ready(ANSWER, "en", true).length);
+	await press("the end", one(TALK));
+	quiet();
+});
+
+for (const by of ["key", "mouse"] as const)
+	it(`shows the warning when it is started from Cmd+K, by ${by}`, cases, async () => {
+		const { browser: b } = p;
+		const key = async (name: string, code: string, windowsVirtualKeyCode: number, more: object = {}) => {
+			const pressed = { key: name, code, windowsVirtualKeyCode, ...more };
+			await b.call("Input.dispatchKeyEvent", { type: name === "Enter" ? "keyDown" : "rawKeyDown", ...pressed });
+			await b.call("Input.dispatchKeyEvent", { type: "keyUp", ...pressed });
+		};
+		await speaks("en");
+		await b.size(DESKTOP);
+		await open(path(by === "key" ? sessions.menuKey : sessions.menuMouse));
+		await waitFor("the message box", `${there(FIELD)} && ${there(TALK)}`);
+		if (by === "key") await b.evaluate(`${one(FIELD)}.focus()`);
+		await key("k", "KeyK", 75, { modifiers: 4 });
+		await waitFor("the menu", there("[data-command-menu]"));
+		await b.call("Input.insertText", { text: "talk live" });
+		const row =
+			"[...document.querySelectorAll('[role=option]')].find((one) => /end Talk live/.test(one.textContent))";
+		await waitFor("the command", `${row} && document.querySelectorAll('[role=option]')[0] === ${row}`);
+		if (by === "key") await key("Enter", "Enter", 13, { text: "\r" });
+		else await press("the command", row);
+		await waitFor("no menu", `!(${there("[data-command-menu]")})`);
+		await sleep(1_500);
+		assert.deepEqual(await b.evaluate(`[isOpen(), ${there(DETAILS)}]`), [false, true]);
+		await key("Escape", "Escape", 27);
+		await waitFor("no warning", `!(${there(DETAILS)})`);
 		quiet();
-	},
-);
+	});
+
+for (const [size, viewport] of SIZES)
+	for (const way of ["menu", "key", "button", "recording"] as const)
+		it(`takes no key or press left over from opening the warning for a yes, by ${way}, ${size}`, cases, async () => {
+			const { browser: b } = p;
+			const KEYS = {
+				Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+				Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
+				Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+				K: { key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 4 },
+				E: { key: "e", code: "KeyE", windowsVirtualKeyCode: 69, modifiers: 4 | 8 },
+			};
+			const down = (key: keyof typeof KEYS, autoRepeat = false) =>
+				b.call("Input.dispatchKeyEvent", {
+					type: "text" in KEYS[key] ? "keyDown" : "rawKeyDown",
+					...KEYS[key],
+					autoRepeat,
+				});
+			const up = (key: keyof typeof KEYS) => b.call("Input.dispatchKeyEvent", { type: "keyUp", ...KEYS[key] });
+			const tap = async (key: keyof typeof KEYS) => {
+				await down(key);
+				await up(key);
+			};
+			const repeats = async (key: keyof typeof KEYS) => {
+				await sleep(500);
+				for (let at = 0; at < 15; at++) {
+					await down(key, true);
+					await sleep(40);
+				}
+				await up(key);
+			};
+			const start = named("Start talking");
+			const isFocused = `document.activeElement === ${start}`;
+			await speaks("en");
+			await b.size(viewport);
+			machine.noLive = way === "recording";
+			const wrong: string[] = [];
+			try {
+				for (const [by, how] of [
+					["Enter", "twice"],
+					["Enter", "held"],
+					["Space", "twice"],
+					["Space", "held"],
+					["pointer", "twice"],
+					["pointer", "held"],
+				] as const) {
+					await open(path(sessions.accept));
+					await b.evaluate(
+						"Object.keys(localStorage).filter((key) => /voice-(told|warned)/.test(key)).forEach((key) => localStorage.removeItem(key))",
+					);
+					await open(path(sessions.accept));
+					await waitFor("the message box", `${there(FIELD)} && ${there(TALK)}`);
+					await b.evaluate(`${one(way === "menu" || way === "key" ? FIELD : TALK)}.focus()`);
+					if (way === "menu") {
+						await tap("K");
+						await waitFor("the menu", there("[data-command-menu]"));
+						await b.call("Input.insertText", { text: "talk live" });
+						await waitFor(
+							"the command",
+							"/end Talk live/.test(document.querySelector('[role=option]')?.textContent ?? '')",
+						);
+					}
+					const opens = way === "menu" ? "Enter" : way === "key" ? "E" : by === "Space" ? "Space" : "Enter";
+					await down(opens);
+					if (how === "held" && by === "Enter" && opens === "Enter") await repeats(opens);
+					else {
+						await up(opens);
+						await waitFor("the warning", start);
+						await sleep(200);
+						if (by === "pointer") {
+							const at = await b.evaluate<{ x: number; y: number }>(
+								`(() => { const r = ${start}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+							);
+							await pressAt(size, at, how === "held" ? 700 : 50);
+						} else if (how === "held") {
+							await down(by);
+							await repeats(by);
+						} else await tap(by);
+					}
+					await sleep(800);
+					const now = await b.evaluate<boolean[]>(`[isOpen(), ${there(DETAILS)}, ${isFocused}]`);
+					if (String(now) !== "false,true,false") {
+						wrong.push(`${by} ${how}: ${now}`);
+						continue;
+					}
+					if (by === "pointer") await press("Start talking", start);
+					else {
+						for (let at = 0; at < 5 && !(await b.evaluate(isFocused)); at++) await tap("Tab");
+						await tap(by);
+					}
+					await waitFor(`the talk, by ${by}`, "isOpen()");
+				}
+			} finally {
+				machine.noLive = false;
+			}
+			assert.deepEqual(wrong, [], "[microphone open, warning there, focus on Start talking]");
+			quiet();
+		});
+
+it("starts and ends by its key, warned first, and not while an input method composes", cases, async () => {
+	const { browser: b } = p;
+	const key = async (more: object = {}) => {
+		const pressed = { modifiers: 4 | 8, key: "e", code: "KeyE", windowsVirtualKeyCode: 69, ...more };
+		await b.call("Input.dispatchKeyEvent", { type: "rawKeyDown", ...pressed });
+		await b.call("Input.dispatchKeyEvent", { type: "keyUp", ...pressed });
+	};
+	const now = () => b.evaluate(`[isOpen(), ${there("[data-live]")}, ${there(DETAILS)}]`);
+	const composes = async (text: string) =>
+		b.call("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+	const off = `!(${there("[data-live]")}) && !isOpen()`;
+	await speaks("en");
+	await b.size(DESKTOP);
+	await open(path(sessions.key));
+	await waitFor("the message box", `${there(FIELD)} && ${there(TALK)}`);
+	await b.evaluate(`document.querySelector(${JSON.stringify(FIELD)}).focus()`);
+	assert.match(await b.evaluate<string>(`${one(TALK)}.title`), /⇧⌘E/);
+
+	await composes("đ");
+	await key();
+	await sleep(500);
+	assert.deepEqual(await now(), [false, false, false], "composing");
+	await composes("");
+	await key();
+	await waitFor("the warning", there(DETAILS));
+	await sleep(700);
+	await key();
+	await sleep(500);
+	assert.deepEqual(await now(), [false, false, true], "the key is no yes to the warning");
+	await press("Start talking", named("Start talking"));
+	await live("listening");
+	await sleep(700);
+
+	await b.evaluate(`document.querySelector(${JSON.stringify(FIELD)}).focus()`);
+	await composes("đ");
+	await key();
+	await sleep(500);
+	assert.deepEqual(await now(), [true, true, false], "composing in a talk");
+	await composes("");
+	await key();
+	await waitFor("the end", off);
+	await key();
+	await sleep(700);
+	assert.deepEqual(await now(), [false, false, false], "a second press right after the first");
+	await b.evaluate("document.activeElement.blur()");
+	await key();
+	await live("listening");
+	await key({ autoRepeat: true });
+	await sleep(700);
+	await key({ autoRepeat: true });
+	await sleep(500);
+	assert.deepEqual(await now(), [true, true, false], "held");
+	await key();
+	await waitFor("the end", off);
+	quiet();
+});
+
+it("loses a press that comes as the reading ends by itself", cases, async () => {
+	const { browser: b } = p;
+	await speaks("en");
+	for (const [size, viewport] of SIZES) {
+		await b.size(viewport);
+		await talks(sessions.gone);
+		for (const late of [0, 150]) {
+			const before = await b.evaluate<number>("sounds");
+			await b.evaluate(`speak("${said}")`);
+			await waitFor("the reading", `sounds > ${before} && ${isRead}`);
+			const at = await middle(STOP);
+			const focus = await b.evaluate(FOCUS);
+			await waitFor("the end of the reading", `!(${isRead})`);
+			await sleep(late);
+			await pressAt(size, at, 100);
+			await sleep(1_000);
+			const now = await b.evaluate(`[isOpen(), ${there("[data-live]")}, ${there(DETAILS)}, ${FOCUS}]`);
+			assert.deepEqual(now, [true, true, false, focus], `${size}, ${late} ms late`);
+		}
+		await press("the end", one(TALK));
+		await waitFor("the end", `!(${there("[data-live]")})`);
+	}
+	quiet();
+});
 
 for (const kind of ["live", "recording"] as const)
 	it(`lets the second press on Start talking reach nothing behind it (${kind})`, cases, async () => {
@@ -453,7 +809,7 @@ for (const kind of ["live", "recording"] as const)
 				await open(path(sessions[how]));
 				await press("the microphone", one(TALK));
 				await waitFor("the button", named("Start talking"));
-				await sleep(500);
+				await sleep(700);
 				// A button of the conversation, exactly under the one that starts.
 				const at = await b.evaluate<{ x: number; y: number }>(`(() => {
 				const r = ${named("Start talking")}.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };

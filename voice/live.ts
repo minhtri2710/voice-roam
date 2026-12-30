@@ -54,7 +54,12 @@ export function useNames(): readonly string[] {
 }
 
 const same = (a: LiveShown | undefined, b: LiveShown) =>
-	a?.live === b.live && a.words === b.words && a.over === b.over && a.note === b.note && a.unread === b.unread;
+	a?.live === b.live &&
+	a.words === b.words &&
+	a.over === b.over &&
+	a.reads === b.reads &&
+	a.note === b.note &&
+	a.unread === b.unread;
 
 export function useLive(of: LiveOf) {
 	const { session, language, speaks, hex, canTalk, ended, onEnded: setEnded, onText, onLive } = of;
@@ -136,7 +141,7 @@ export function useLive(of: LiveOf) {
 		const isOver = () => now.current !== mine;
 		setEnded(undefined);
 		setIsHushed(false);
-		setShown({ live: "starting", words: "", over: false, note: undefined, unread: 0 });
+		setShown({ live: "starting", words: "", over: false, reads: false, note: undefined, unread: 0 });
 		onLive(true);
 		const call = async <A>(act: Parameters<typeof overlap<A>>[0]): Promise<A> => {
 			const result = await overlap(act);
@@ -276,6 +281,8 @@ export function useLive(of: LiveOf) {
 			if (now.current !== undefined && (busy || now.current.mode?.awaits)) setIsHushed(true);
 			end();
 		},
+		/** Stops reading this answer; the talk goes on. */
+		interrupt: () => now.current?.mode?.interrupt(),
 		unseen: () => end("off"),
 		forget,
 		/** How loud it is now, from 0 to 1: what is read, else the microphone. */

@@ -9,6 +9,8 @@ import {
 	plugin,
 	StopCircleIcon,
 	useAction,
+	useCommand,
+	useCommandKeys,
 	useMessages,
 	usePageSlot,
 	usePopup,
@@ -21,6 +23,7 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -33,6 +36,7 @@ import { useVoice, type VoiceHeld } from "./held.ts";
 import { SpokenLanguage } from "./language.tsx";
 import { messages as chatMessages } from "./line-messages.ts";
 import { type Live, type LiveEnd, useLive, useNames } from "./live.ts";
+import { TalkLiveKey } from "./live-key.ts";
 import { liveMessages } from "./live-messages.ts";
 import { LivePanel, stateOf, TOLD_MS } from "./live-panel.tsx";
 import { messages } from "./messages.ts";
@@ -105,6 +109,30 @@ function useGone(ended: LiveEnd | undefined, onEnded: (why: undefined) => void, 
 			document.removeEventListener("visibilitychange", look);
 		};
 	}, [ended, onEnded, isRead]);
+}
+
+/**
+ * `popup`, with a way to open it from a command. Pi runs one picked in its menu just before the menu's own step back in
+ * the history lands, and that step closes every popup: closed so on the same page, it opens again, once.
+ */
+function useAsked(popup: Popup): readonly [Popup, () => void] {
+	const asked = useRef<string>(undefined);
+	const { open, onOpenChange } = popup;
+	useLayoutEffect(() => {
+		if (open || asked.current === undefined) return;
+		const isHere = asked.current === location.href;
+		asked.current = undefined;
+		if (isHere) onOpenChange(true);
+	}, [open, onOpenChange]);
+	const changed: Popup["onOpenChange"] = (next, details) => {
+		asked.current = undefined;
+		onOpenChange(next, details);
+	};
+	const ask = () => {
+		onOpenChange(true);
+		asked.current = location.href;
+	};
+	return [{ ...popup, onOpenChange: changed }, ask];
 }
 
 export function VoicePart(props: VoiceProps) {
@@ -237,18 +265,62 @@ function Line({ onOpen, children }: { readonly onOpen: () => void; readonly chil
 	);
 }
 
-function Details({ popup, row, children }: Place & { readonly children: ReactNode }) {
+/** `asks`: it warns first, so the focus is on the box itself, not on the button that accepts. */
+function Details({
+	asks = false,
+	popup,
+	row,
+	children,
+}: Place & { readonly asks?: boolean; readonly children: ReactNode }) {
 	const { t } = useMessages(chatMessages);
+	const box = useRef<HTMLDivElement>(null);
 	return (
 		<Popover.Root popup={popup}>
 			<Popover.Portal>
 				<Popover.Positioner align="end" anchor={row} side="top" sideOffset={8}>
-					<Popover.Popup aria-label={t("details")} className={styles.details} data-voice-details="">
+					<Popover.Popup
+						aria-label={t("details")}
+						className={styles.details}
+						data-voice-details=""
+						initialFocus={asks ? box : undefined}
+						ref={box}
+					>
 						{children}
 					</Popover.Popup>
 				</Popover.Positioner>
 			</Popover.Portal>
 		</Popover.Root>
+	);
+}
+
+/**
+ * Accepts the warning. Only a press that began a moment after it opened counts: the rest of the press that opened it, a
+ * double one or a key still held, isn't the reader's yes.
+ */
+function Accept({ isOpen, onAccept }: { readonly isOpen: boolean; readonly onAccept: (event: MouseEvent) => void }) {
+	const { t } = useMessages(chatMessages);
+	const opened = useRef(0);
+	const began = useRef<number>(undefined);
+	useLayoutEffect(() => {
+		if (isOpen) opened.current = performance.now();
+	}, [isOpen]);
+	return (
+		<Button
+			onClick={(event) => {
+				const at = began.current ?? event.timeStamp;
+				began.current = undefined;
+				if (at - opened.current > DOUBLE_MS) onAccept(event);
+			}}
+			onKeyDown={(event) => {
+				if (event.repeat) event.preventDefault();
+				else began.current = event.timeStamp;
+			}}
+			onPointerDown={({ timeStamp }) => {
+				began.current = timeStamp;
+			}}
+		>
+			{t("start")}
+		</Button>
 	);
 }
 
@@ -325,21 +397,20 @@ function Talk({ held, live, session, onText, onTalking, hex, line, noVoice, popu
 			>
 				{phase === "recording" ? <StopCircleIcon /> : <MicrophoneIcon />}
 			</IconButton>
-			<Details popup={popup} row={row}>
+			<Details asks={isFirst} popup={popup} row={row}>
 				{isFirst ? (
 					<>
 						<p>{c("first")}</p>
-						<Button
-							onClick={(event) => {
+						<Accept
+							isOpen={popup.open}
+							onAccept={(event) => {
 								setTold(hears);
 								takeSecondPress(event);
 								popup.onOpenChange(false);
 								// As a key does it: an earlier press of the button itself doesn't count here.
 								button.onClick({ detail: 0 } as MouseEvent);
 							}}
-						>
-							{c("start")}
-						</Button>
+						/>
 					</>
 				) : (
 					<>
@@ -388,9 +459,9 @@ function useHold(open: (() => void) | undefined) {
 }
 
 /** One press talks freely until the next: what was said is sent after a pause, and the answer is read as it comes. */
-function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLiveProps) {
+function TalkLive({ session, live, hex, line, noVoice, popup: given, row }: TalkLiveProps) {
+	const [popup, askDetails] = useAsked(given);
 	const { t } = useMessages(liveMessages);
-	const { t: c } = useMessages(chatMessages);
 	const [told, setTold] = usePageSlot(Told);
 	const names = useNames();
 	const hears = hex ? "live-hex" : "live-macos";
@@ -413,6 +484,8 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 		if (isOn) live.end();
 		else void live.start(names);
 	};
+	useCommand(TalkLiveKey, () => (isFirst ? askDetails() : press(performance.now())));
+	const keys = useCommandKeys(TalkLiveKey);
 	return (
 		<>
 			{live.shown === undefined ? (
@@ -428,6 +501,21 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 					row={row}
 					shown={live.shown}
 				/>
+			)}
+			{live.shown === undefined ? null : (
+				<IconButton
+					aria-hidden={!live.shown.reads}
+					aria-label={t("stopReading")}
+					className={`${styles.talk} ${styles.stop}`}
+					data-reads={live.shown.reads ? "" : undefined}
+					data-stop-reading=""
+					hierarchy="tertiary"
+					onClick={live.shown.reads ? live.interrupt : undefined}
+					tabIndex={live.shown.reads ? 0 : -1}
+					title={live.shown.reads ? t("stopReading") : undefined}
+				>
+					<StopCircleIcon />
+				</IconButton>
 			)}
 			<IconButton
 				aria-label={name}
@@ -448,27 +536,26 @@ function TalkLive({ session, live, hex, line, noVoice, popup, row }: TalkLivePro
 					if (!isOn || pointerType !== "touch") openDetails();
 				}}
 				onKeyDown={onUp(openDetails)}
-				title={`${name}\n${t("more")}`}
+				title={`${name}${keys === null ? "" : ` (${keys})`}\n${t("more")}`}
 			>
 				{live.shown === undefined ? <MicrophoneIcon /> : <Wave live={live.shown.live} loudness={live.loudness} />}
 			</IconButton>
-			<Details popup={popup} row={row}>
+			<Details asks={isFirst} popup={popup} row={row}>
 				{isFirst ? (
 					<>
 						{told === hears ? null : <p>{t("first")}</p>}
 						{warned ? null : <p>{t("warning")}</p>}
 						{told === hears ? null : <p className={styles.quiet}>{privacy}</p>}
-						<Button
-							onClick={(event) => {
+						<Accept
+							isOpen={popup.open}
+							onAccept={(event) => {
 								setTold(hears);
 								setWarned(true);
 								takeSecondPress(event);
 								popup.onOpenChange(false);
 								void live.start(names);
 							}}
-						>
-							{c("start")}
-						</Button>
+						/>
 					</>
 				) : (
 					<>

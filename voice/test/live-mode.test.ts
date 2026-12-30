@@ -548,11 +548,173 @@ it("stops reading at a typed message also after one of his own never showed", as
 	}
 });
 
+it("tells that it reads from the first sound to the last, also where the next sentence isn't written yet", async () => {
+	const reads = () => mode.shown.reads;
+	assert.equal(reads(), false);
+	isSlow = true;
+	tells({ id: 0, partial: "The build is green. Two jobs", done: undefined, busy: true });
+	await quiet(1);
+	assert.equal(reads(), false, "it is only being made");
+	makes!();
+	await settle();
+	assert.equal(reads(), true);
+	isSlow = false;
+	playedOut!();
+	await quiet(3);
+	assert.deepEqual([mode.shown.live, reads()], ["thinking", true], "more of it is written");
+	tells({ id: 2, partial: undefined, done: "The build is green. Two jobs run.", busy: false });
+	await quiet(1);
+	assert.deepEqual([mode.shown.live, reads()], ["speaking", true]);
+	playedOut!();
+	await quiet(1);
+	assert.equal(reads(), false);
+	tells({ id: 2, partial: "The next one. It", done: "The build is green. Two jobs run.", busy: true });
+	assert.equal(reads(), false, "the next answer has no sound yet");
+});
+
+it("doesn't tell that it reads an answer that isn't his", async () => {
+	makesOf = () => null;
+	tells({ id: 0, partial: "The build is green. Two jobs", done: undefined, busy: true });
+	await quiet(3);
+	assert.equal(mode.shown.reads, false);
+});
+
+it("listens on once he stops the reading, reads no more of that answer, and reads the next one", async () => {
+	tells({ id: 0, partial: "The build is green. Two jobs", done: undefined, busy: true });
+	await quiet(1);
+	mode.interrupt();
+	assert.deepEqual([stopped, mode.shown.reads, ended], [1, false, []]);
+	mode.interrupt();
+	const partial = "The build is green. Two jobs run. One waits.";
+	tells({ id: 0, partial, done: undefined, busy: true });
+	await quiet(3);
+	assert.equal(mode.shown.reads, false);
+	tells({ id: 2, partial: undefined, done: partial, busy: false });
+	await quiet(5);
+	assert.deepEqual([stopped, spoken], [1, ["The build is green."]]);
+	heardBy = [];
+	await says("And the shop");
+	assert.ok(heardBy.includes("sound"));
+	await quiet(PAUSE + CANCEL);
+	assert.deepEqual(sent, ["And the shop"]);
+	tells({ id: 4, partial: undefined, done: "The shop is green.", busy: false });
+	await quiet(1);
+	assert.deepEqual([spoken.at(-1), mode.shown.reads], ["The shop is green.", true]);
+});
+
 /** One sentence of it can't be made. */
 const failing = (text: string) => {
 	if (text.startsWith("Two")) throw new Error("no voice");
 	return new Uint8Array(1);
 };
+
+it("stops one answer alone: not the next, whose run has begun or which is written already", async () => {
+	const shop = "The shop is open. More of it comes. And the end.";
+	for (const partial of [undefined, "The shop", "The shop is open. More"]) {
+		[spoken, mode] = [[], make()];
+		tells({ id: 2, partial: undefined, done: ANSWER, busy: false });
+		await quiet(1);
+		tells({ id: 2, partial, done: ANSWER, busy: true, newest: 3 });
+		await quiet(1);
+		mode.interrupt();
+		await settle();
+		tells({ id: 2, partial: "The shop is open. More of it comes. And", done: ANSWER, busy: true, newest: 3 });
+		tells({ id: 4, partial: undefined, done: shop, busy: false });
+		for (let sentence = 0; sentence < 4; sentence++) {
+			await quiet(5);
+			playedOut?.();
+		}
+		await settle();
+		// The first two: the one he heard, and the one made ahead of time.
+		assert.deepEqual(spoken.slice(2), ["The shop is open.", "More of it comes.", "And the end."], String(partial));
+	}
+});
+
+it("reads the answer to a decision card that joined the work, though he stopped the one before it", async () => {
+	for (const whileWritten of [true, false]) {
+		[spoken, mode] = [[], make()];
+		const first = "The build is green. Two jobs run.";
+		tells({ id: 0, partial: "The build is green. Two", done: undefined, busy: true });
+		await quiet(1);
+		if (whileWritten) tells({ id: 0, partial: "The build is green. Two", done: undefined, busy: true, card: 3 });
+		else tells({ id: 2, partial: undefined, done: first, busy: true });
+		mode.interrupt();
+		await settle();
+		const heard = spoken.length;
+		tells({ id: 2, partial: undefined, done: first, busy: true, card: 3 });
+		tells({ id: 2, partial: "The shop is open. More", done: first, busy: true, card: 3 });
+		await quiet(5);
+		assert.deepEqual(spoken.slice(heard), ["The shop is open."], String(whileWritten));
+	}
+});
+
+it("makes the next answer's first sentence again that was being made as he stopped", async () => {
+	tells({ id: 2, partial: undefined, done: "The build is green.", busy: false });
+	tells({ id: 4, partial: undefined, done: "The shop is open.", busy: false });
+	await quiet(1);
+	assert.deepEqual(spoken, ["The build is green.", "The shop is open."]);
+	mode.interrupt();
+	await quiet(5);
+	assert.deepEqual([spoken.slice(2), mode.shown.reads], [["The shop is open."], true]);
+});
+
+it("reads no more of a stopped answer, also once he speaks again while it is written", async () => {
+	tells({ id: 0, partial: "The build is green. Two", done: undefined, busy: true, asked: "1" });
+	await quiet(1);
+	mode.interrupt();
+	await quiet(5);
+	await says("And the shop");
+	await quiet(PAUSE + CANCEL);
+	assert.deepEqual(sent, ["And the shop"]);
+	const partial = "The build is green. Two jobs run. One waits. And";
+	tells({ id: 0, partial, done: undefined, busy: true, asked: "1" });
+	tells({ id: 0, partial, done: undefined, busy: true, asked: "1 5" });
+	await quiet(3);
+	tells({
+		id: 6,
+		partial: undefined,
+		done: "The build is green. Two jobs run. One waits. And so on.",
+		busy: true,
+		asked: "1 5",
+	});
+	await quiet(3);
+	assert.deepEqual(spoken, ["The build is green."]);
+	tells({ id: 8, partial: undefined, done: "The shop is open.", busy: false, asked: "1 5" });
+	await quiet(3);
+	assert.deepEqual(spoken, ["The build is green.", "The shop is open."]);
+});
+
+it("reads no more of an answer he stopped before a tool call, until he says something else", async () => {
+	tells({ id: 2, partial: undefined, done: "I look at the build. It takes a while.", busy: true, asked: "1" });
+	await quiet(1);
+	mode.interrupt();
+	tells({ id: 4, partial: undefined, done: "The build is green.", busy: true, asked: "1" });
+	await quiet(5);
+	assert.equal(spoken.includes("The build is green."), false);
+	tells({ id: 4, partial: undefined, done: "The build is green.", busy: true, asked: "1 5" });
+	tells({ id: 6, partial: undefined, done: "The shop is open.", busy: false, asked: "1 5" });
+	await quiet(5);
+	assert.equal(spoken.at(-1), "The shop is open.");
+});
+
+it("has nothing to stop once an answer is read, before the next one sounds", async () => {
+	tells({ id: 2, partial: undefined, done: "The build is green.", busy: false });
+	await quiet(1);
+	tells({ id: 2, partial: "The shop", done: "The build is green.", busy: true, newest: 3 });
+	assert.equal(mode.shown.reads, true);
+	playedOut!();
+	await quiet(5);
+	assert.equal(mode.shown.reads, false);
+	mode.interrupt();
+	isSlow = true;
+	tells({ id: 2, partial: "The shop is open. More", done: "The build is green.", busy: true, newest: 3 });
+	await quiet(1);
+	mode.interrupt();
+	assert.deepEqual([stopped, mode.shown.reads], [0, false], "it is only being made");
+	makes!();
+	await settle();
+	assert.deepEqual([spoken.at(-1), mode.shown.reads], ["The shop is open.", true]);
+});
 
 it("tells once of an answer when the microphone hears the reading between two failures", async () => {
 	makesOf = (text) => {
@@ -649,7 +811,8 @@ it("says nothing of what isn't his, nor of what was stopped before it failed", a
 		stop();
 		makes!();
 		await settle();
-		assert.equal(mode.shown.unread, 0, `${stop}, being made`);
+		// Before he hears it there is no button to stop it with.
+		assert.equal(mode.shown.unread > 0, stop === stops[0], `${stop}, being made`);
 		[isSlow, playFails, makesOf] = [false, "stopped", undefined];
 		mode = make();
 		tells({ id: 1, partial: undefined, done: ANSWER, busy: false });

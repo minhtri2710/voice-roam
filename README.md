@@ -55,6 +55,13 @@ on was one Mac, see [Systems](#systems). So it isn't known how well the micropho
   short spoken answers to what Talk live sent, if answers are read aloud, also when the talk ends before the answer. As soon as
   a typed message or anything else is part of what it answers, it isn't. If only what the reader spoke is read aloud, what the
   agent writes after a subagent's report or other news joined its running work isn't read either, as with ordinary answers.
+  While an answer is read, a button beside the microphone stops the reading and leaves the talk on: Voice listens again at once,
+  reads no more of that answer, and reads the next one. All the agent writes in one run counts as one answer, so what comes
+  after a tool call, or after a report that joins the run, stays silent too; it is in the chat to read.
+  On a Mac, Cmd+Shift+E starts and ends Talk live, with the same warning before the first time as the button. It works only
+  while the chat's pane has the focus, not the session's terminal or the Files pane, and not while an input method is composing.
+  Each person can change it in Pi's keyboard shortcuts.
+  The warning is accepted only by a press that begins at least 0.6 seconds after it opened; a key still held doesn't count.
   Until the talk ends the screen stays on, where the browser allows it, as a phone that locks itself would end the talk.
   Locking it by hand or going to another app still ends it.
 - **English and Vietnamese** on the page. Only a technical detail macOS gives with a failure stays as it comes.
