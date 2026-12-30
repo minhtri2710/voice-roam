@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VoiceProjects } from "../contract.ts";
 import { answerIn } from "./live-answer.ts";
+import { Cards } from "./live-cards.ts";
 import { type LIVE_ENDS, LiveVoice } from "./live-contract.ts";
 import { type Answer, LiveMode, type LiveShown } from "./live-mode.ts";
 import { HEARD, LIVE } from "./live-sent.ts";
@@ -42,7 +43,7 @@ export type LiveOf = {
 	readonly onText: (text: string) => void;
 	readonly onLive: (on: boolean) => void;
 };
-type Running = { mode?: LiveMode; readonly sound: LiveSound };
+type Running = { mode?: LiveMode; cards?: Cards; readonly sound: LiveSound };
 /** What the reader's own projects are called, for macOS to expect. */
 export function useNames(): readonly string[] {
 	const projects = useSelection(VoiceProjects, { workspace: PI_WORKSPACE });
@@ -195,7 +196,11 @@ export function useLive(of: LiveOf) {
 			{ language, speaks, hex },
 		);
 		mine.mode = mode;
-		if (told.current !== undefined) mode.answer(told.current);
+		mine.cards = new Cards(
+			(entries) => call((ctx) => plain.cards({ entries: [...entries] }, ctx)),
+			(answer) => mode.answer(answer),
+		);
+		if (told.current !== undefined) mine.cards.news(told.current);
 		try {
 			await sound.open(
 				(piece) => mode.piece(piece),
@@ -214,7 +219,7 @@ export function useLive(of: LiveOf) {
 	const { id, done, partial, closed = false, busy, newest, asked } = answer;
 	useEffect(() => {
 		told.current = isOn && view !== undefined ? { id, done, partial, closed, busy, newest, asked } : undefined;
-		if (told.current !== undefined) now.current?.mode?.answer(told.current);
+		if (told.current !== undefined) now.current?.cards?.news(told.current);
 	}, [isOn, view, id, done, partial, closed, busy, newest, asked]);
 	// Before the end: words that come with it go into the box too.
 	const words = held?.data.words;

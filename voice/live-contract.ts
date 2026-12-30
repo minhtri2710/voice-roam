@@ -15,7 +15,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { voicePlugin } from "../plugin.ts";
-import { Request } from "./live-sent.ts";
+import { Entries, Request } from "./live-sent.ts";
 import { SPOKEN_MAX } from "./text.ts";
 import { RATE } from "./wav.ts";
 
@@ -59,6 +59,11 @@ export const LiveVoice = voicePlugin.remote("live-voice", {
 		hex: method(obj({}), union([str(), nul()])),
 		/** The page sends these closed turns by itself now, as its message with this id: that one counts as spoken. */
 		sends: method(obj({ request: Request, turns: arr(int({ min: 0 }), { max: 200 }) })),
+		/**
+		 * Which of these new messages are the caller's own answers to decision cards. Given while they talk, on
+		 * whichever device, they count as spoken, though they come as typed ones do.
+		 */
+		cards: method(obj({ entries: Entries }), arr(int())),
 		/**
 		 * A sentence as sound (a WAV); null once `quiet` stopped it, and unless the settings say every answer, also when the
 		 * caller didn't speak the newest message up to `entry`: the answer's own, or the newest one when it began. Without an

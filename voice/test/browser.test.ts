@@ -2,6 +2,7 @@
 // The microphone is a stand-in that says what `say` recorded; nothing is played aloud. On a Mac, with BOTS_OLD and BOTS_NEW as
 // in test/takeover.test.ts: PI_ROAM_BROWSER_TESTS=1 CHROMIUM=<chromium> CHROMIUM_BIN=voice/test/chromium.sh
 // node --import ./test/register.mjs --test voice/test/browser.test.ts
+// The case about a decision card also needs INBOX, the folder of the plugin Inbox with its node_modules.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -24,6 +25,7 @@ import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	callAnswer,
 	DESKTOP,
 	ids,
 	type OpenedPage,
@@ -40,7 +42,7 @@ import { FOUND_KEEP_MS } from "../speech.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const { PI_ROAM_BROWSER_TESTS, CHROMIUM, CHROMIUM_BIN, BOTS_OLD, BOTS_NEW } = process.env;
+const { PI_ROAM_BROWSER_TESTS, CHROMIUM, CHROMIUM_BIN, BOTS_OLD, BOTS_NEW, INBOX } = process.env;
 const skip =
 	process.platform !== "darwin"
 		? "needs macOS"
@@ -56,6 +58,8 @@ const ANSWER = "Everything there is green. Nothing else needs you today.";
 /** Written for about seven seconds, and read for more than twice as long. */
 const LONG =
 	"Two jobs are running on the build machine now. The third one still waits for its turn there. Nothing in the shop is red since this morning. I will tell you when all of them are done. The tests of the first one have passed already. The second one needs a few more minutes.";
+const CARD = { title: "The cart", questions: [{ text: "Keep it?", kind: "confirm" }] };
+const ASK = `return await tools.beowulf__inbox__tools__ask(${JSON.stringify(CARD)})`;
 const SIZES = [
 	["1280", DESKTOP],
 	["380", { ...PHONE, width: 380 }],
@@ -87,7 +91,7 @@ const FIELD = "[data-composer-field] [contenteditable=true]";
 let p: OpenedPage;
 let folder: string;
 let pi: WorkspaceId;
-let sessions: Record<"notes" | "ideas" | "jobs" | "touch" | "mouse", SessionId>;
+let sessions: Record<"notes" | "ideas" | "jobs" | "touch" | "mouse" | "card", SessionId>;
 let settingsPath: string;
 let said: string;
 const asServer = <A>(act: (ctx: Call) => Promise<A>) => p.server.host.root(act, context);
@@ -229,6 +233,14 @@ before(async () => {
 	);
 	await putBots(BOTS_NEW!);
 	await symlink(join(BOTS_NEW!, "node_modules"), join(p.server.userRoot, "bots", "node_modules"));
+	if (INBOX) {
+		const inbox = join(p.server.userRoot, "inbox");
+		await cp(INBOX, inbox, {
+			recursive: true,
+			filter: (at) => !/(^|\/)(node_modules|\.git)(\/|$)/.test(at.slice(INBOX.length)),
+		});
+		await symlink(join(INBOX, "node_modules"), join(inbox, "node_modules"));
+	}
 	await p.server.apply(context);
 	assert.deepEqual(p.server.errors, []);
 	const by = { kind: "person", person: p.as.person } as const;
@@ -249,6 +261,7 @@ before(async () => {
 		jobs: await session("Jobs", [LONG, "The report is in."]),
 		touch: await session("Touch", [ANSWER]),
 		mouse: await session("Mouse", [ANSWER]),
+		card: await session("Card", [callAnswer("codemode", { code: ASK }), LONG, ANSWER]),
 	};
 	const bots = (await import(join(BOTS_NEW!, "contract.ts"))).SettingsKind;
 	const thing = await settingsThing(bots);
@@ -384,6 +397,40 @@ it("reads an answer while it is written, and to its end when a subagent's report
 	await press("the end", one(TALK));
 	quiet();
 });
+
+it(
+	"reads on over a decision card he answers by touch, and then the next answer",
+	{ ...cases, skip: skip || (INBOX ? false : "needs INBOX") },
+	async () => {
+		const { browser: b } = p;
+		await speaks("en");
+		await b.size(SIZES[1][1]);
+		await open(path(sessions.card));
+		await press("the microphone", one(TALK));
+		await press("Start talking", named("Start talking"));
+		await live("listening");
+		assert.equal((await settingsNow()).answers, "spoken");
+		await b.evaluate(`speak("${said}")`);
+		await waitFor("the first sentence", "sounds > 0");
+		for (const find of [named("Yes"), `[...document.querySelectorAll("[data-action] button")].at(-1)`]) {
+			const at = await b.evaluate<{ x: number; y: number }>(`(() => { const e = ${find};
+				e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+			await b.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+			await sleep(100);
+			await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await sleep(800);
+		}
+		await waitFor("the card's answer", "document.body.innerText.includes('Answer to the decision card')");
+		const count = ready(LONG, "en", true).length;
+		assert.ok((await b.evaluate<number>("sounds")) < count, "it came into the reading");
+		while ((await answers(sessions.card)) < 2) await sleep(50);
+		await live("listening");
+		const both = count + ready(ANSWER, "en", true).length;
+		assert.equal(await b.evaluate("sounds"), both, "each sentence of both answers, once");
+		await press("the end", one(TALK));
+		quiet();
+	},
+);
 
 for (const kind of ["live", "recording"] as const)
 	it(`lets the second press on Start talking reach nothing behind it (${kind})`, cases, async () => {

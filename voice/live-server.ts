@@ -243,6 +243,12 @@ export function serveLiveVoice(
 					byMacos = false;
 					return null;
 				},
+				cards: async ({ entries }, ctx) => {
+					await allowed();
+					const caller = callerOfPrincipal(principal);
+					if (caller.kind !== "person") return [];
+					return runtime.value.host.root((root) => said.cards(key, caller.person, session, entries, root), ctx);
+				},
 				say: async ({ text, entry }, ctx) => {
 					// Taken before any wait: a `quiet` that comes meanwhile is meant for this one too.
 					const { signal } = reading;

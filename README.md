@@ -43,8 +43,12 @@ on was one Mac, see [Systems](#systems). So it isn't known how well the micropho
 - **Reading aloud:** only answers to what the reader spoke, or every answer if the settings say so. What Talk live sends carries a
   mark and always counts as spoken. Dictated text that a person sends is told by comparing the message with what the server wrote
   down for the same person in the same session: at least half of those words have to be in it, and they count for one message.
-  Both are kept in memory only, so after a restart nothing counts as spoken. People who may only read a session have no message
-  box there, and so far nothing is read to them on the page; the server would allow it.
+  A decision card of the plugin Inbox that the reader answers while they talk live counts as spoken too, on whichever of
+  their pages or devices they answer it, so the talk goes on. What counts is when the answer enters the conversation:
+  one given before the talk, while the agent was busy, counts too if the agent takes it up only after the talk began. The server
+  knows it by its message's id. All of these are kept in memory only, so after a restart nothing counts as spoken.
+  People who may only read a session have no message box there, and so far nothing is read to them on the page; the server
+  would allow it.
 - **While somebody talks live:** with headphones the microphone runs without the browser's echo canceller, which can swallow the
   own voice while an answer plays. Headphones are known by the name of the default output, which not every browser tells; without
   a name the canceller stays on. What the agent writes before a tool call is read at once. And the agent is asked for

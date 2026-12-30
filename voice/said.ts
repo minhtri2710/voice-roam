@@ -82,6 +82,20 @@ export class SaidWords {
 		}
 	}
 
+	/** Which of `entries` are the person's answers to decision cards. Given during a talk, they count as spoken from now on. */
+	async cards(
+		key: CallerKey,
+		person: string,
+		session: SessionId,
+		entries: readonly number[],
+		root: Call,
+	): Promise<number[]> {
+		const asked = { conversation: await mainOf(session, root), person: person as PersonId, entries: [...entries] };
+		const found = await (await root.get(LiveSent, { session })).cards(asked, root);
+		this.#sent = [...this.#sent, ...found.map((one) => ({ key, session, ...one }))].slice(-KEPT);
+		return found.map(({ entry }) => entry);
+	}
+
 	/** Whether the person spoke this message of theirs. What was said counts for one message. */
 	isIn(key: CallerKey, session: SessionId, { id, at, text }: Message): boolean {
 		if (this.#sent.some((one) => one.key === key && one.session === session && one.entry === id)) return true;

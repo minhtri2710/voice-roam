@@ -1,11 +1,11 @@
 // On a session's worker: which messages Talk live sent, and short answers to those that are read aloud. The idea of the short
 // answers and parts of the words are from badlogic's pi-roam-voice (see THIRD_PARTY_NOTICES.md).
 import { allow, constant, contribute, defineFacet, deny, until } from "@earendil-works/pi-roam/v1";
-import { conversationId } from "@earendil-works/pi-roam/v1/harness";
-import { defineExtension, LiveDoc, section } from "@earendil-works/pi-roam/v1/worker";
+import { conversationId, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { type Cursor, defineExtension, type EntryId, LiveDoc, section } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { voicePlugin } from "./plugin.ts";
-import { isHeard, kept, LiveSent } from "./voice/live-sent.ts";
+import { cardAnswer, isHeard, kept, LiveSent } from "./voice/live-sent.ts";
 
 const SHORT = [
 	"A person is talking with you by voice now. What they say comes to you as transcribed speech, so expect misheard words,",
@@ -14,6 +14,10 @@ const SHORT = [
 	"Before you use tools, say in one short sentence what you are about to do. This is about how you answer only: do the",
 	"work itself as thoroughly as ever.",
 ].join(" ");
+
+/** How many entries back a card is looked for that a message may have answered. */
+const CARDS_BACK = 1_000;
+const PAGE = 100;
 
 export default defineFacet((host) => {
 	contribute(host, voicePlugin.id("short-answers"), (self) => {
@@ -47,6 +51,32 @@ export default defineFacet((host) => {
 						for (const request of requests) {
 							const one = await tx.submissionByRequest(conversationId(conversation), kept(person, request));
 							if (one?.entry !== undefined) found.push({ request, entry: Number(one.entry) });
+						}
+						return found;
+					}, ctx);
+				},
+				cards: async ({ conversation, person, entries }, ctx) => {
+					const { durable } = (await until(harness, (value) => value !== undefined, ctx))!;
+					const id = conversationId(conversation);
+					const talked = await durable.conversation(id, ctx);
+					const requests: string[] = [];
+					let cursor: Cursor | undefined;
+					for (let back = 0; talked !== undefined && back < CARDS_BACK; back += PAGE) {
+						const { items, next } = await talked.entries({}, PAGE, cursor, ctx);
+						// Pi writes one for each card it shows in a conversation.
+						for (const { kind, data } of items)
+							if (kind === "pi.things.request") requests.push((data as { request: string }).request);
+						cursor = next;
+						if (cursor === undefined) break;
+					}
+					return durable.commit(async (tx) => {
+						const found = [];
+						for (const request of requests.map(cardAnswer)) {
+							const entry = (await tx.submissionByRequest(id, request))?.entry;
+							if (entry === undefined || !entries.includes(Number(entry))) continue;
+							const author = inputAuthor(await tx.entry(entry as EntryId));
+							if (author?.kind === "person" && author.person === person)
+								found.push({ request, entry: Number(entry) });
 						}
 						return found;
 					}, ctx);

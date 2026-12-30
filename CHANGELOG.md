@@ -19,6 +19,9 @@
   answers, in Talk live too; when it can't, macOS reads and the page says so. While the Admin talks live, the sample is off.
 - Added: what the reader says while the first sentence of an answer is still being made is heard, and a message typed during a
   talk ends the reading.
+- Fixed: answering a decision card of the plugin Inbox during Talk live no longer ends the reading, and the answer that follows
+  is read, also with only spoken messages answered aloud, and wherever the reader answers it, such as on their
+  phone. So is the answer to a card they answered just before the talk, if the agent takes it up only during the talk. A typed message, and a card somebody else answers, still end it.
 - Added: with only spoken messages answered aloud, Talk live reads an answer to its end, also when a subagent's report or other news
   arrives meanwhile.
 - Added: Voice does no speech beside Bots before it has taken over, and none beside a Bots that can't step aside.
