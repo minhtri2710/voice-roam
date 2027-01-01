@@ -26,6 +26,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { type Settings, SettingsKind } from "../../contract.ts";
+import { prepare } from "../../test/helpers.ts";
 import { VieneuVoice } from "../../vieneu/contract.ts";
 import { putVieneu, silence } from "../../vieneu/test/stand-in.node.ts";
 import { LiveVoice } from "../live-contract.ts";
@@ -84,6 +85,7 @@ async function putMute(folder: string): Promise<void> {
 /** `isCompared`: VieNeu's files are compared, so it may read. */
 async function open(hasLinh: boolean, isCompared = true): Promise<void> {
 	t = await testServer({ plugins: hasLinh ? [ROOT] : [] }, context);
+	await prepare(t);
 	if (!hasLinh) {
 		await putMute(join(t.userRoot, "voice"));
 		await t.apply(context);

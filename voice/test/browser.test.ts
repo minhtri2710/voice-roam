@@ -37,6 +37,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SettingsKind } from "../../contract.ts";
+import { prepare } from "../../test/helpers.ts";
 import { ready } from "../live-text.ts";
 import { FOUND_KEEP_MS } from "../speech.ts";
 
@@ -54,6 +55,7 @@ const skip =
 			? false
 			: "needs PI_ROAM_BROWSER_TESTS=1, CHROMIUM, CHROMIUM_BIN=voice/test/chromium.sh, BOTS_OLD and BOTS_NEW";
 const DEADLINE_MS = 20_000;
+const BROKEN = "The build is green. Two more jobs are still running on the other machine";
 const ANSWER = "Everything there is green. Nothing else needs you today.";
 /** Written for about seven seconds, and read for more than twice as long. */
 const LONG =
@@ -95,6 +97,7 @@ let sessions: Record<
 	| "notes"
 	| "ideas"
 	| "jobs"
+	| "broken"
 	| "touch"
 	| "mouse"
 	| "card"
@@ -216,11 +219,26 @@ before(async () => {
 	const model = join(folder, "model");
 	await cp(TEST_MODEL_PROVIDER, model, { recursive: true });
 	await symlink(join(ROOT, "node_modules"), join(folder, "node_modules"));
+	const drop = `if (script[0] !== ${JSON.stringify(BROKEN)}) return faux.provider.streamSimple(model, context, options);
+		if (dropped) faux.setResponses([answerOf(script[1])]);
+		const stream = faux.provider.streamSimple(model, context, options);
+		if (!dropped) {
+			dropped = true;
+			const push = stream.push.bind(stream);
+			stream.push = event => push(event.type === "done" ? {
+				type: "error", reason: "error",
+				error: { ...event.message, content: [], stopReason: "error", errorMessage: "stream was interrupted" }
+			} : event);
+		}
+		return stream;`;
 	const slow = "fauxProvider({ provider: FAUX_PROVIDER, tokensPerSecond: 9 })";
 	for (const [name, from, to] of [
 		["plugin.json", '"pi.test-model-provider"', '"beowulf.slow-model", "version": "0.0.0"'],
 		["contract.ts", 'plugin("pi.test-model-provider")', 'plugin("beowulf.slow-model")'],
+		["worker.ts", "export function scripted", "let dropped = false;\nexport function scripted"],
 		["worker.ts", "fauxProvider({ provider: FAUX_PROVIDER })", slow],
+		// Let the partial reach the page, but finish the stream with a retryable error carrying no text.
+		["worker.ts", "return faux.provider.streamSimple(model, context, options);", drop],
 	] as const) {
 		const text = await readFile(join(model, name), "utf8");
 		assert.equal(text.split(from).length, 2, name);
@@ -228,6 +246,7 @@ before(async () => {
 	}
 	const { FauxModelProvider } = await import(join(model, "contract.ts"));
 	p = await openPage({ plugins: [model], as: owner, viewport: DESKTOP, ownServer: "it changes plugins" }, context);
+	await prepare(p.server, true);
 	const voice = join(p.server.userRoot, "voice");
 	await cp(ROOT, voice, {
 		recursive: true,
@@ -277,6 +296,7 @@ before(async () => {
 	sessions = {
 		notes: await session("Notes", [ANSWER]),
 		ideas: await session("Ideas", [ANSWER]),
+		broken: await session("Broken", [BROKEN, ANSWER]),
 		jobs: await session("Jobs", [LONG, "The report is in."]),
 		touch: await session("Touch", [ANSWER]),
 		mouse: await session("Mouse", [ANSWER]),
@@ -426,6 +446,23 @@ it("reads an answer while it is written, and to its end when a subagent's report
 	while ((await answers(jobs)) === 1) await sleep(50);
 	await live("listening");
 	assert.equal(await b.evaluate("sounds"), count, "each sentence once, and not the answer to the report");
+	await press("the end", one(TALK));
+	quiet();
+});
+
+it("reads the first sentence after a broken stream left no text", cases, async () => {
+	const { browser: b } = p;
+	const { broken } = sessions;
+	await speaks("en");
+	await b.size(DESKTOP);
+	await talks(broken);
+	await b.evaluate(`speak("${said}")`);
+	await waitFor("the interrupted sentence", "sounds > 0");
+	assert.equal(await answers(broken), 0);
+	await waitFor("the new answer", `document.body.innerText.includes(${JSON.stringify(ANSWER)})`);
+	await live("listening");
+	assert.equal(await answers(broken), 1);
+	assert.equal(await b.evaluate("sounds"), 3, "the interrupted sentence and both sentences of the new answer");
 	await press("the end", one(TALK));
 	quiet();
 });

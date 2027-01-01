@@ -22,6 +22,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, type OpenedPage, openPage, owner, within } from "@earendil-works/pi-roam/v1/testing";
 import { BOTS } from "../takeover/bots.ts";
 import { Takeover } from "../takeover/contract.ts";
+import { prepare } from "./helpers.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -155,6 +156,7 @@ before(async () => {
 		{ plugins: [], as: owner, viewport: DESKTOP, ownServer: "it turns a plugin off and on" },
 		context,
 	);
+	await prepare(p.server, true);
 	await mkdir(p.server.userRoot, { recursive: true });
 	await putVoice(join(p.server.userRoot, "voice"));
 	await putBots("new");

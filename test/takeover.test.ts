@@ -27,6 +27,7 @@ import { Voice } from "../voice/contract.ts";
 import { LiveVoice } from "../voice/live-contract.ts";
 import { RATE, wavOf } from "../voice/wav.ts";
 import { changeBots, standInBots, told } from "./bots.ts";
+import { prepare } from "./helpers.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -47,6 +48,7 @@ async function standIn(): Promise<string> {
 
 async function open(...plugins: string[]) {
 	const t = await testServer({ plugins: [ROOT, ...plugins] }, context);
+	await prepare(t);
 	const owner = await machineOwner(t, context);
 	const asServer = <A>(act: (ctx: Call) => Promise<A>) => t.host.root(act, context);
 	const as = async <A>(who: PagePerson, act: (ctx: Call) => Promise<A>): Promise<A> =>

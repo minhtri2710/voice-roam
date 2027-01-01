@@ -21,6 +21,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SettingsKind } from "../../contract.ts";
+import { prepare } from "../../test/helpers.ts";
 import { standInInbox } from "../../test/inbox.ts";
 import { LiveVoice } from "../live-contract.ts";
 
@@ -40,6 +41,7 @@ it(
 		await standInInbox(inbox);
 		const t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER, inbox] }, context);
 		test.after(() => t.close(context));
+		await prepare(t);
 		const { Cards } = await import(join(inbox, "contract.ts"));
 		const owner = await machineOwner(t, context);
 		const by = { kind: "person", person: owner.person } as const;
