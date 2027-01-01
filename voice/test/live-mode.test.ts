@@ -294,6 +294,21 @@ it("reads the sentence before a tool call while the tool runs, once", async () =
 	assert.deepEqual(spoken, [look, "It is green."]);
 });
 
+it("reads the first sentence of the next try when one was broken off and left nothing in the chat", async () => {
+	tells({ id: 0, partial: "The build is green. Two", done: undefined, busy: true });
+	await quiet(1);
+	playedOut!();
+	await quiet(2);
+	tells({ id: 0, partial: undefined, done: undefined, busy: true });
+	tells({ id: 0, partial: "I look again. Two jobs", done: undefined, busy: true });
+	await quiet(2);
+	assert.deepEqual(spoken, ["The build is green.", "I look again."]);
+	playedOut!();
+	tells({ id: 1, partial: undefined, done: "I look again. Two jobs run.", busy: false });
+	await quiet(2);
+	assert.deepEqual(spoken.slice(1), ["I look again.", "Two jobs run."]);
+});
+
 it("has to show anew that it doesn't hear itself when headphones come or go", async () => {
 	await quiet(10);
 	await readOut(ANSWER, 0.001);
