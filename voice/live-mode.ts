@@ -271,7 +271,7 @@ export class LiveMode {
 			this.#since ??= newest;
 			this.#add(ready(partial, this.#of.language, closed), this.#since);
 			this.#awaits = false;
-		}
+		} else this.#read = 0; // What was written is an entry now, or was broken off and left none: the next try begins anew.
 		if (!busy) this.#next();
 		this.#speak();
 		this.#readOut();

@@ -15,6 +15,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SettingsKind } from "../../contract.ts";
+import { prepare } from "../../test/helpers.ts";
 import { Voice } from "../contract.ts";
 import { LiveVoice } from "../live-contract.ts";
 import { LIVE } from "../live-sent.ts";
@@ -26,6 +27,7 @@ const TEXT = "Check the build of the shop";
 it("reads the answer to what talking live sent, and not to the same words typed", MAC, async (test) => {
 	const t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
 	test.after(() => t.close(context));
+	await prepare(t);
 	const owner = await machineOwner(t, context);
 	const by = { kind: "person", person: owner.person } as const;
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);

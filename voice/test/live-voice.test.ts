@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { release, tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
+import { putHelpers } from "../../test/helpers.ts";
 import { LiveHelper } from "../live-helper.ts";
 import { runHere, Speech } from "../speech.ts";
 
@@ -14,6 +15,7 @@ const MAC = process.platform === "darwin" ? { timeout: 90_000 } : { skip: "needs
 it("tells that a voice isn't installed, in place of any sound", MAC, async (test) => {
 	const folder = await mkdtemp(join(tmpdir(), "voice-mute-"));
 	test.after(() => rm(folder, { recursive: true, force: true }));
+	await putHelpers(folder);
 	const file = await new Speech({ platform: "darwin", release: release(), run: runHere }, folder).liveHelper("en");
 	const helper = spawn(file, ["en_US", "Nobody", "vi_VN"], { stdio: ["pipe", "pipe", "ignore"] });
 	test.after(() => helper.kill("SIGKILL"));

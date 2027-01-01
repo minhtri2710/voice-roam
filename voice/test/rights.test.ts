@@ -30,6 +30,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { type Settings, SettingsKind } from "../../contract.ts";
+import { prepare } from "../../test/helpers.ts";
 import { Voice } from "../contract.ts";
 import { LiveVoice } from "../live-contract.ts";
 import { RATE, wavOf } from "../wav.ts";
@@ -49,6 +50,7 @@ const asPerson = async <A>(who: PagePerson, act: (ctx: Call) => Promise<A>): Pro
 
 before(async () => {
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+	await prepare(t);
 	owner = await machineOwner(t, context);
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	const script = Array.from({ length: 16 }, (_none, at) => `Answer number ${at}.`);

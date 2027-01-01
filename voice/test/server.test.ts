@@ -32,6 +32,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { type Settings, SettingsKind } from "../../contract.ts";
+import { prepare } from "../../test/helpers.ts";
 import { Voice } from "../contract.ts";
 import { LiveVoice } from "../live-contract.ts";
 import { RATE, RECORDING_SECONDS, wavOf } from "../wav.ts";
@@ -56,6 +57,7 @@ const held = (ctx: Call) => ctx.get(Voice, {});
 
 before(async () => {
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+	await prepare(t);
 	owner = await machineOwner(t, context);
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	const provider = await testModelProvider(

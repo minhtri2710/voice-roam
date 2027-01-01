@@ -32,6 +32,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { type Settings, SettingsKind } from "../../contract.ts";
+import { prepare } from "../../test/helpers.ts";
 import { LiveVoice, LOST_MS } from "../live-contract.ts";
 
 type Call = Ctx<PiRoamPrincipal>;
@@ -92,6 +93,7 @@ async function speech(voice: string, text: string): Promise<Uint8Array[]> {
 before(async () => {
 	folder = await mkdtemp(join(tmpdir(), "voice-live-"));
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+	await prepare(t);
 	owner = await machineOwner(t, context);
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	const provider = await testModelProvider(t, { workspace: pi, by: owner }, context);

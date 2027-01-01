@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { putHelpers } from "../../test/helpers.ts";
 
 const SERVER = `
 import { release } from "node:os";
@@ -29,6 +30,7 @@ const runs = (pid: number) => {
 
 it("ends with a server that is killed", { skip: process.platform !== "darwin" && "needs macOS" }, async () => {
 	const folder = await mkdtemp(join(tmpdir(), "bots-live-crash-"));
+	await putHelpers(folder);
 	const server = spawn(process.execPath, ["--input-type=module", "-e", SERVER], {
 		cwd: new URL("../../", import.meta.url),
 		env: { ...process.env, FOLDER: folder },

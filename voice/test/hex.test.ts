@@ -25,6 +25,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SettingsKind } from "../../contract.ts";
+import { prepare } from "../../test/helpers.ts";
 import { Voice } from "../contract.ts";
 import { LiveVoice } from "../live-contract.ts";
 import { RATE, wavOf } from "../wav.ts";
@@ -83,6 +84,7 @@ before(async () => {
 	await writeFile(server, `import { existsSync } from "node:fs";\n${aged}`);
 	await writeFile(speech, eager);
 	t = await testServer({ plugins: [plugin] }, context);
+	await prepare(t);
 	owner = await machineOwner(t, context);
 	session = await asServer(async (ctx) => {
 		const things = await ctx.get(Things, {});
